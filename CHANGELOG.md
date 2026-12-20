@@ -6,6 +6,22 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.5 (20 December 2026)
+### Added
+- Installer apps that update themselves (Zoom, Nextcloud, Microsoft apps) when they are really older (#12).
+- Serato DJ Lite and Pro checks from Serato's website, each shown as its own app (#14, #15).
+- The last 50 background checks in Settings, and a catch-up check when one is overdue (#16).
+- A notifications warning in Settings, with Send Test Notification (#18).
+- An offer to move GitHub apps to Homebrew, including a maker's own tap (#19).
+- A Microsoft AutoUpdate setting in Settings, with a Set to Manual button.
+- Each source's last error in Settings › Sources.
+### Fixed
+- Finished updates leave the list at once, checked against the version on disk (#11).
+- One row per app: apps Homebrew manages are listed from Homebrew only (#13).
+- SF Symbols shows its own version; macOS shows build numbers when versions match.
+- Apps skipped because they were open are tried again at later checks (#17).
+- Full Disk Access steps for the released macOS 27.3; Safari-folder access alone no longer counts (#21).
+
 ## 1.0.0-beta.4 (30 November 2026)
 ### Added
 - A question before an update quits an open app: Quit and Update, or Skip.

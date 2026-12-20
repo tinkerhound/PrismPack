@@ -88,14 +88,19 @@ struct SparkleSource: UpdateSource {
         // Installable in place only when we can verify the download: the app
         // must carry an SUPublicEDKey and the appcast must carry a signature.
         // Otherwise fall back to opening the release page.
+        // An installer package is never run: it opens the download page.
         let installable = SparkleInstaller.plan(appPath: appPath, latest: latest) != nil
         return UpdateItem(sourceID: id, name: name,
                           installedVersion: installed,
                           latestVersion: latestVersion,
-                          url: latest.link ?? feed.absoluteString,
+                          url: latest.isPackage
+                            ? (latest.link ?? latest.enclosureURL ?? feed.absoluteString)
+                            : (latest.link ?? feed.absoluteString),
                           caveat: installable
                             ? "Verified against the app's own signing key before installing; the app quits and relaunches."
-                            : "This app's feed isn't signed, so it can't be verified — opens the release page instead.",
+                            : latest.isPackage
+                                ? "This update is an installer package — opens the download page instead."
+                                : "This app's feed isn't signed, so it can't be verified — opens the release page instead.",
                           installToken: installable ? appPath : "",
                           scriptedInstall: installable,
                           releaseNotes: latest.notes, releaseNotesURL: latest.notesLink,
@@ -163,8 +168,19 @@ enum AppcastParser {
         /// The item lists binary-delta updates (adoption shows this as a cost
         /// of moving to Homebrew, which always downloads the whole app).
         var hasDeltas = false
+        /// `sparkle:installationType` ("package" or "interactive-package"
+        /// for an installer package).
+        var installationType: String?
 
         var displayVersion: String { shortVersion ?? version }
+
+        /// The update is an installer package (.pkg), not an app archive.
+        /// PrismPack never runs those: the row opens the download page (beta 5).
+        var isPackage: Bool {
+            if installationType?.lowercased().contains("package") == true { return true }
+            guard let url = enclosureURL, let path = URL(string: url)?.path else { return false }
+            return ["pkg", "mpkg"].contains((path as NSString).pathExtension.lowercased())
+        }
 
         /// 0 stable, 1 beta-like, 2 alpha-like. Feeds don't tag every
         /// prerelease (Thaw leaves some betas untagged), so a prerelease
@@ -275,6 +291,7 @@ enum AppcastParser {
                 if let sv = attributes["sparkle:shortVersionString"], item.shortVersion == nil { item.shortVersion = sv }
                 if let url = attributes["url"] { item.enclosureURL = url }
                 if let sig = attributes["sparkle:edSignature"] { item.edSignature = sig }
+                if let type = attributes["sparkle:installationType"] { item.installationType = type }
                 current = item
             }
         }

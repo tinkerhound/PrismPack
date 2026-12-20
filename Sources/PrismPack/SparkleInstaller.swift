@@ -24,6 +24,7 @@ enum SparkleInstaller {
     /// Everything needed to install, or nil if this app can't be updated safely
     /// (no public key in the bundle, or no signature in the appcast).
     static func plan(appPath: String, latest: AppcastParser.Latest) -> Plan? {
+        guard !latest.isPackage else { return nil }   // installer packages open the download page
         let appURL = URL(fileURLWithPath: appPath)
         guard let data = FileManager.default.contents(
                 atPath: appURL.appendingPathComponent("Contents/Info.plist").path),

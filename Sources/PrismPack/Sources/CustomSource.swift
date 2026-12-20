@@ -38,22 +38,40 @@ struct CustomSource: UpdateSource {
         Store.supportDirectory.appendingPathComponent("custom_sources.json")
     }
 
-    /// Written on first run so there's a working example to edit.
+    /// The example entry 1.0 betas 1 to 4 wrote on first run. DisplayLink is
+    /// also seen by Homebrew and its Sparkle feed, and the cask's version
+    /// ("18,2026-12") never matches the app's, so it showed false updates.
+    static let legacySeed = Entry(
+        name: "DisplayLink Manager",
+        installedPlist: "/Applications/DisplayLink Manager.app/Contents/Info.plist",
+        remoteURL: "https://formulae.brew.sh/api/cask/displaylink.json",
+        remoteJSONPath: "version",
+        installCommand: "brew install --cask displaylink --force",
+        downloadPage: "https://www.synaptics.com/products/displaylink-graphics/downloads/macos",
+        notes: "Covered by the cask oracle too; kept here as the reference example.")
+
+    /// The entries without the old example, or nil when it isn't there
+    /// exactly as written (an edited copy is the user's and stays).
+    static func withoutLegacySeed(_ entries: [Entry]) -> [Entry]? {
+        guard entries.contains(legacySeed) else { return nil }
+        return entries.filter { $0 != legacySeed }
+    }
+
+    /// Writes an empty list on first run (Settings' Add a Source fills it),
+    /// and drops the old example entry if it is unchanged (beta 5, #13).
     static func seedIfMissing() {
         let url = configURL
-        guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        let seed: [Entry] = [
-            Entry(name: "DisplayLink Manager",
-                  installedPlist: "/Applications/DisplayLink Manager.app/Contents/Info.plist",
-                  remoteURL: "https://formulae.brew.sh/api/cask/displaylink.json",
-                  remoteJSONPath: "version",
-                  installCommand: "brew install --cask displaylink --force",
-                  downloadPage: "https://www.synaptics.com/products/displaylink-graphics/downloads/macos",
-                  notes: "Covered by the cask oracle too; kept here as the reference example.")
-        ]
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(seed) { try? data.write(to: url) }
+        guard let data = FileManager.default.contents(atPath: url.path) else {
+            try? write([], to: url)
+            return
+        }
+        guard let all = try? JSONDecoder().decode([Entry].self, from: data),
+              let kept = withoutLegacySeed(all) else { return }
+        try? write(kept, to: url)
+        if !kept.contains(where: { $0.name == legacySeed.name }), var names = Prefs.customBackgroundNames {
+            names.remove(legacySeed.name)
+            Prefs.customBackgroundNames = names
+        }
     }
 
     /// Entries as written in custom_sources.json; nil if the file is missing

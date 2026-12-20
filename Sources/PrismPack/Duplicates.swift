@@ -165,6 +165,12 @@ enum Duplicates {
         /// The app bundles it installs; for a pkg cask, its name plus ".app".
         let apps: [String]
         let autoUpdates: Bool
+        /// Installs with a pkg; its app is found from `names`, `deletePaths`
+        /// or the pkg receipts (`OneRowPerApp`).
+        var isPkg = false
+        var names: [String] = []
+        var deletePaths: [String] = []
+        var receipts: [String] = []
     }
 
     /// Installed casks, from one `brew info --installed` call. The cask JSON
@@ -183,7 +189,13 @@ enum Duplicates {
             if apps.isEmpty, artifacts.contains(where: { $0["pkg"] != nil }) {
                 apps = (cask["name"] as? [String] ?? []).map { $0 + ".app" }
             }
-            return CaskRecord(token: token, apps: apps, autoUpdates: cask["auto_updates"] as? Bool == true)
+            func strings(_ value: Any?) -> [String] { value as? [String] ?? (value as? String).map { [$0] } ?? [] }
+            let stanzas = artifacts.flatMap { ($0["uninstall"] as? [[String: Any]]) ?? [] }
+            return CaskRecord(token: token, apps: apps, autoUpdates: cask["auto_updates"] as? Bool == true,
+                              isPkg: artifacts.contains { $0["pkg"] != nil },
+                              names: strings(cask["name"]),
+                              deletePaths: stanzas.flatMap { strings($0["delete"]) },
+                              receipts: stanzas.flatMap { strings($0["pkgutil"]) })
         }
     }
 }

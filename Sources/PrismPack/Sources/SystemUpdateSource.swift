@@ -28,18 +28,33 @@ struct SystemUpdateSource: UpdateSource {
                 let title = fields["Title"].flatMap { $0.isEmpty ? nil : $0 } ?? label
                 let version = fields["Version"] ?? ""
                 let restart = fields["Action"]?.lowercased().contains("restart") ?? false
+                let latest = version.isEmpty ? label : version
+                var installed = Self.currentOSVersion
+                var shown = latest
+                var appPath: String?
+                if Self.isMacOS(title: title, label: label) {
+                    (installed, shown) = Self.withBuilds(installed: installed, installedBuild: Self.currentOSBuild,
+                                                         latest: latest, label: label)
+                } else if let app = AppLocator.find(named: title), let own = GreedyCasks.versions(of: app).short {
+                    // An app Apple ships here (SF Symbols): its own version,
+                    // and its path, so its cask's row (if any) is the one kept.
+                    guard isNewerVersion(latest, than: own) else { currentLabel = nil; continue }
+                    installed = own
+                    appPath = app
+                }
                 // macOS installs are handed to System Settings rather than run
                 // with `softwareupdate -i`: Settings handles the download,
                 // restart scheduling and progress, and is the supported path.
                 items.append(UpdateItem(sourceID: id, name: title,
-                                        installedVersion: Self.currentOSVersion,
-                                        latestVersion: version.isEmpty ? label : version,
+                                        installedVersion: installed,
+                                        latestVersion: shown,
                                         url: Self.settingsURL,
                                         caveat: restart
                                             ? "Requires a restart. Opens Software Update in System Settings to install."
                                             : "Opens Software Update in System Settings to install.",
                                         installToken: label,
-                                        scriptedInstall: false))
+                                        scriptedInstall: false,
+                                        appPath: appPath))
                 currentLabel = nil
             }
         }
@@ -66,6 +81,30 @@ struct SystemUpdateSource: UpdateSource {
             result[key] = value
         }
         return result
+    }
+
+    static func isMacOS(title: String, label: String) -> Bool {
+        title.hasPrefix("macOS") || label.hasPrefix("macOS")
+    }
+
+    /// When the installed and offered versions read the same (one 27.4
+    /// beta to the next), both get their build: "27.4 (26D5030a)". The
+    /// offered build ends the label ("macOS 27.4 Beta-26D5036g").
+    static func withBuilds(installed: String, installedBuild: String?, latest: String,
+                           label: String) -> (installed: String, latest: String) {
+        guard installed == latest, let installedBuild,
+              let build = label.split(separator: "-").last.map(String.init),
+              build.range(of: #"^\d+[A-Z]\d+[a-z]?$"#, options: .regularExpression) != nil,
+              build != installedBuild
+        else { return (installed, latest) }
+        return ("\(installed) (\(installedBuild))", "\(latest) (\(build))")
+    }
+
+    /// The running build, e.g. "26D5030a", from "Version 27.4 (Build 26D5030a)".
+    private static var currentOSBuild: String? {
+        let text = ProcessInfo.processInfo.operatingSystemVersionString
+        guard let range = text.range(of: #"Build ([0-9A-Za-z]+)"#, options: .regularExpression) else { return nil }
+        return String(text[range].dropFirst("Build ".count))
     }
 
     /// System Settings → General → Software Update.

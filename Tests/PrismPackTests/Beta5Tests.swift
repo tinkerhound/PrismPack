@@ -152,3 +152,80 @@ struct GreedyCasksTests {
         #expect(back.id == row.id)
     }
 }
+
+struct OneRowPerAppTests {
+    private func row(_ source: String, _ name: String, app: String?, token: String = "t") -> UpdateItem {
+        UpdateItem(sourceID: source, name: name, installedVersion: "1.0", latestVersion: "2.0",
+                   installToken: token, appPath: app)
+    }
+    private let displayLink = "/Applications/DisplayLink Manager.app"
+
+    @Test func homebrewManagedAppDropsSparkleAndCustomRows() {
+        let owners = ["displaylink manager.app": OneRowPerApp.Owner(token: "displaylink", updatesItself: false)]
+        let items = [row("sparkle", "DisplayLink Manager", app: displayLink),
+                     row("custom", "DisplayLink Manager", app: displayLink),
+                     row("sparkle", "Other", app: "/Applications/Other.app")]
+        #expect(OneRowPerApp.filter(items, owners: owners).map(\.name) == ["Other"])
+    }
+
+    @Test func selfUpdatingAppCaskKeepsSparkleUnlessHomebrewListsIt() {
+        let owners = ["iterm.app": OneRowPerApp.Owner(token: "iterm2", updatesItself: true)]
+        let sparkle = row("sparkle", "iTerm", app: "/Applications/iTerm.app")
+        #expect(OneRowPerApp.filter([sparkle], owners: owners).count == 1)
+        let brew = row("homebrew", "iterm2", app: nil, token: "cask:iterm2")
+        #expect(OneRowPerApp.filter([sparkle, brew], owners: owners).map(\.sourceID) == ["homebrew"])
+    }
+
+    @Test func ownRowAndOtherSourcesStay() {
+        let owners = ["prismpack.app": OneRowPerApp.Owner(token: "prismpack", updatesItself: false)]
+        let own = row("sparkle", "PrismPack", app: "/Applications/PrismPack.app", token: SparkleSource.selfUpdateToken)
+        let mas = row("mas", "PrismPack", app: "/Applications/PrismPack.app")
+        #expect(OneRowPerApp.filter([own, mas], owners: owners).count == 2)
+    }
+
+    @Test func customRowWithoutAppMatchesByName() {
+        let owners = ["tool.app": OneRowPerApp.Owner(token: "tool", updatesItself: false)]
+        #expect(OneRowPerApp.filter([row("custom", "Tool", app: nil)], owners: owners).isEmpty)
+    }
+
+    @Test func sparklePackageUpdatesAreNeverInstalled() {
+        var latest = AppcastParser.Latest(version: "2.0")
+        latest.enclosureURL = "https://example.com/Demo-2.0.zip"
+        #expect(!latest.isPackage)
+        latest.enclosureURL = "https://example.com/Demo-2.0.PKG?x=1"
+        #expect(latest.isPackage)
+        latest.enclosureURL = "https://example.com/Demo-2.0.zip"
+        latest.installationType = "interactive-package"
+        #expect(latest.isPackage)
+        latest.edSignature = "sig"
+        #expect(SparkleInstaller.plan(appPath: "/nonexistent.app", latest: latest) == nil)
+    }
+
+    @Test func legacyExampleDroppedOnlyWhenUnchanged() {
+        var edited = CustomSource.legacySeed
+        edited.notes = "mine"
+        let other = CustomSource.Entry(name: "Other", remoteURL: "https://example.com")
+        #expect(CustomSource.withoutLegacySeed([CustomSource.legacySeed, other]) == [other])
+        #expect(CustomSource.withoutLegacySeed([edited, other]) == nil)
+        #expect(CustomSource.withoutLegacySeed([]) == nil)
+    }
+}
+
+struct SystemUpdateBuildTests {
+    @Test func buildsAddedWhenVersionsReadTheSame() {
+        let r = SystemUpdateSource.withBuilds(installed: "27.4", installedBuild: "26D5030a",
+                                              latest: "27.4", label: "macOS 27.4 Beta-26D5036g")
+        #expect(r.installed == "27.4 (26D5030a)" && r.latest == "27.4 (26D5036g)")
+    }
+
+    @Test func versionsLeftAloneOtherwise() {
+        let up = SystemUpdateSource.withBuilds(installed: "27.3", installedBuild: "26D100",
+                                               latest: "27.4", label: "macOS 27.4 Beta-26D5036g")
+        #expect(up.installed == "27.3" && up.latest == "27.4")
+        let noBuild = SystemUpdateSource.withBuilds(installed: "27.4", installedBuild: "26D5030a",
+                                                    latest: "27.4", label: "macOS 27.4")
+        #expect(noBuild.latest == "27.4")
+        #expect(SystemUpdateSource.isMacOS(title: "macOS 27.4 Beta", label: "x"))
+        #expect(!SystemUpdateSource.isMacOS(title: "SF Symbols", label: "SFSymbolsAuto-27.3"))
+    }
+}

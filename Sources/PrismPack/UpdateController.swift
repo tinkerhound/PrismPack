@@ -235,7 +235,11 @@ final class UpdateController: ObservableObject {
     /// `nonisolated` matters: headless mode blocks the main thread on a
     /// semaphore, so this must never require the main actor.
     nonisolated static func runDetection(sources: [any UpdateSource]) async -> ([UpdateItem], [String: String]) {
-        await withTaskGroup(of: (String, Swift.Result<[UpdateItem], Error>).self) { group in
+        // Installed casks, for "an app Homebrew manages is listed from
+        // Homebrew only" below. Only asked when the Homebrew source is on.
+        let wantsCasks = sources.contains { $0.id == "homebrew" }
+        let caskRecords = Task { wantsCasks ? await Duplicates.caskRecords() : [] }
+        return await withTaskGroup(of: (String, Swift.Result<[UpdateItem], Error>).self) { group in
             for source in sources {
                 group.addTask { (source.id, await DetectionTimeout.detect(source)) }
             }
@@ -251,6 +255,7 @@ final class UpdateController: ObservableObject {
             // that also has a cask). Keep the row that can actually install it.
             let scriptedNames = Set(items.filter { $0.sourceID != "sparkle" }.map { $0.name.lowercased() })
             items.removeAll { $0.sourceID == "sparkle" && scriptedNames.contains($0.name.lowercased()) }
+            items = OneRowPerApp.filter(items, owners: await OneRowPerApp.owners(records: await caskRecords.value, items: items))
             let caskNames = Set(items.filter { $0.sourceID == "caskOracle" }.map { $0.name.lowercased() })
             items.removeAll { $0.sourceID == "custom" && caskNames.contains($0.name.lowercased()) }
             // An extension's parent app is often already listed by the oracle

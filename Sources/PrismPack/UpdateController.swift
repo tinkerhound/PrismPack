@@ -146,7 +146,8 @@ final class UpdateController: ObservableObject {
         guard item.sourceID == "homebrew" else { return nil }
         let parts = item.installToken.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return nil }
-        return parts[0] == "cask" ? "brew upgrade --cask \(parts[1])" : "brew upgrade \(parts[1])"
+        let greedy = item.greedyInstaller == true ? "--greedy " : ""
+        return parts[0] == "cask" ? "brew upgrade --cask \(greedy)\(parts[1])" : "brew upgrade \(parts[1])"
     }
 
     /// The app's version as found on disk right now.

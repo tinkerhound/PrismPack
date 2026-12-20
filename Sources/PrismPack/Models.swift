@@ -32,11 +32,16 @@ struct UpdateItem: Identifiable, Codable, Hashable {
     /// An iPhone/iPad app running on Apple silicon. Only the App Store can
     /// update these, so the UI says so rather than offering a generic button.
     var isIOSApp: Bool = false
+    /// A Homebrew installer (pkg) cask that updates itself, found with
+    /// `--greedy` (beta 5). It installs with `brew upgrade --cask --greedy`
+    /// and asks for a password, so it is never automatic. Optional so lists
+    /// saved before it still load.
+    var greedyInstaller: Bool? = nil
 
     init(sourceID: String, name: String, installedVersion: String, latestVersion: String,
          url: String? = nil, caveat: String? = nil, installToken: String, scriptedInstall: Bool = true,
          releaseNotes: String? = nil, releaseNotesURL: String? = nil, appPath: String? = nil,
-         isIOSApp: Bool = false) {
+         isIOSApp: Bool = false, greedyInstaller: Bool? = nil) {
         self.sourceID = sourceID
         self.name = name
         self.installedVersion = installedVersion
@@ -49,6 +54,7 @@ struct UpdateItem: Identifiable, Codable, Hashable {
         self.releaseNotesURL = releaseNotesURL
         self.appPath = appPath
         self.isIOSApp = isIOSApp
+        self.greedyInstaller = greedyInstaller
     }
 
     /// What the action button should say.

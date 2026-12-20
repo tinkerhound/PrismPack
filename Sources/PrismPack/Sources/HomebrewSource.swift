@@ -11,7 +11,9 @@ struct HomebrewSource: UpdateSource {
     /// (Signal and Spotify, 19 to 25 Nov 2026).
     func needsAdmin(_ item: UpdateItem) -> Bool {
         guard let token = Self.caskToken(of: item) else { return false }
-        return Self.isInstallerCask(token) || Self.appNotOurs(item.appPath)
+        // Installer casks found with --greedy are pkg casks by definition: no
+        // lookup needed, so they never slip into automatic updates.
+        return item.greedyInstaller == true || Self.isInstallerCask(token) || Self.appNotOurs(item.appPath)
     }
 
     static func appNotOurs(_ path: String?) -> Bool {
@@ -77,7 +79,11 @@ struct HomebrewSource: UpdateSource {
             _ = try? await Shell.run(brew, ["update", "--quiet"])
             UserDefaults.standard.set(Date(), forKey: "lastBrewUpdate")
         }
-        let result = try await Shell.run(brew, ["outdated", "--json=v2"])
+        // --greedy also lists casks that update themselves; only installer
+        // (pkg) casks among those extras are kept, after checking their app.
+        async let plainRun = Shell.run(brew, ["outdated", "--json=v2"])
+        async let greedyRun = try? Shell.run(brew, ["outdated", "--greedy", "--json=v2"])
+        let result = try await plainRun
         guard result.status == 0, let data = result.stdout.data(using: .utf8) else {
             throw PrismPackError.commandFailed("brew outdated", output: result.combined)
         }
@@ -97,12 +103,18 @@ struct HomebrewSource: UpdateSource {
             let casks: [Cask]
         }
         let outdated = try JSONDecoder().decode(Outdated.self, from: data)
+        let listed = Set(outdated.casks.map(\.name))
+        var extras: [Outdated.Cask] = []
+        if let run = await greedyRun, run.status == 0,
+           let greedy = try? JSONDecoder().decode(Outdated.self, from: Data(run.stdout.utf8)) {
+            extras = greedy.casks.filter { !listed.contains($0.name) }
+        }
 
         // Project homepages (one call for everything): a better "info page"
         // than formulae.brew.sh, and lets GitHubNotes find changelogs.
         let info = await info(brew: brew,
                               formulae: outdated.formulae.map(\.name),
-                              casks: outdated.casks.map(\.name))
+                              casks: outdated.casks.map(\.name) + extras.map(\.name))
 
         var items: [UpdateItem] = []
         for f in outdated.formulae {
@@ -136,6 +148,21 @@ struct HomebrewSource: UpdateSource {
                                         AppLocator.find(named: ($0 as NSString).deletingPathExtension)
                                     } ?? info[c.name]?.deletedApp ?? AppLocator.findUnique(prefix: c.name)))
         }
+        for c in extras {
+            guard let cask = info[c.name], cask.isPkg else { continue }
+            var app = GreedyCasks.locate(deletePaths: cask.deletePaths, names: cask.names)
+            if app == nil { app = await GreedyCasks.appFromReceipts(cask.receipts) }
+            guard let app else { continue }
+            let (short, build) = GreedyCasks.versions(of: app)
+            guard let installed = GreedyCasks.installedIfOlder(cask: c.current_version, short: short, build: build)
+            else { continue }
+            items.append(UpdateItem(sourceID: id, name: c.name,
+                                    installedVersion: installed,
+                                    latestVersion: c.current_version,
+                                    url: cask.homepage ?? "https://formulae.brew.sh/cask/\(c.name)",
+                                    installToken: "cask:\(c.name)",
+                                    appPath: app, greedyInstaller: true))
+        }
         return items
     }
 
@@ -146,6 +173,13 @@ struct HomebrewSource: UpdateSource {
         /// For pkg casks: an existing /Applications/*.app named in the
         /// uninstall stanza's delete list, if any.
         var deletedApp: String?
+        /// Runs a pkg installer.
+        var isPkg = false
+        /// The cask's names ("SF Symbols"), every path its uninstall stanza
+        /// deletes, and its pkg receipt ids: how its app is found.
+        var names: [String] = []
+        var deletePaths: [String] = []
+        var receipts: [String] = []
     }
 
     /// Homepage and installed .app name for each outdated item, from one
@@ -161,12 +195,18 @@ struct HomebrewSource: UpdateSource {
                 guard let name = e[nameKey] as? String else { continue }
                 var appName: String?
                 var deletedApp: String?
+                var isPkg = false
+                var deletePaths: [String] = [], receipts: [String] = []
+                func strings(_ value: Any?) -> [String] { value as? [String] ?? (value as? String).map { [$0] } ?? [] }
                 for artifact in (e["artifacts"] as? [[String: Any]]) ?? [] {
                     if let apps = artifact["app"] as? [Any], let first = apps.first as? String {
                         appName = first
                     }
+                    if artifact["pkg"] != nil { isPkg = true }
                     for stanza in (artifact["uninstall"] as? [[String: Any]]) ?? [] {
-                        let paths = (stanza["delete"] as? [String]) ?? (stanza["delete"] as? String).map { [$0] } ?? []
+                        let paths = strings(stanza["delete"])
+                        deletePaths += paths
+                        receipts += strings(stanza["pkgutil"])
                         if let hit = paths.first(where: {
                             $0.hasPrefix("/Applications/") && $0.hasSuffix(".app")
                                 && FileManager.default.fileExists(atPath: $0) }) {
@@ -174,7 +214,9 @@ struct HomebrewSource: UpdateSource {
                         }
                     }
                 }
-                map[name] = Info(homepage: e["homepage"] as? String, appName: appName, deletedApp: deletedApp)
+                map[name] = Info(homepage: e["homepage"] as? String, appName: appName, deletedApp: deletedApp,
+                                 isPkg: isPkg, names: strings(e["name"]), deletePaths: deletePaths,
+                                 receipts: receipts)
             }
         }
         if !formulae.isEmpty {
@@ -215,7 +257,7 @@ struct HomebrewSource: UpdateSource {
         if kind == "cask" {
             args = BrewRepair.consumeReinstall(name)
                 ? ["install", "--cask", "--force", name]
-                : ["upgrade", "--cask", name]
+                : ["upgrade", "--cask"] + (item.greedyInstaller == true ? ["--greedy"] : []) + [name]
         } else {
             args = ["upgrade", name]
         }

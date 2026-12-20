@@ -6,6 +6,13 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.3 (26 November 2026)
+### Added
+- Details for each Activity entry, and Export Activity.
+### Fixed
+- Apps that Homebrew lists as outdated at the version already installed are skipped.
+- Release Notes opens on the newest version.
+
 ## 1.0.0-beta.2 (25 November 2026)
 ### Added
 - Set up window on first launch.

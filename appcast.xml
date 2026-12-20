@@ -5,5 +5,119 @@
         <link>https://github.com/tinkerhound/PrismPack</link>
         <description>PrismPack updates</description>
         <language>en</language>
+        <item>
+            <title>Version 1.0.0-beta.4</title>
+            <pubDate>Sun, 20 Dec 2026 18:15:53 -0000</pubDate>
+            <description><![CDATA[<h2>PrismPack 1.0.0 beta 4</h2>
+<p>Background checks that survive updates, and a question before an open app is quit.</p>
+<ul>
+<li><b>Background checks no longer stop after an update.</b> PrismPack notices when macOS refuses to start the background check, registers it again and notes it in Activity. Settings shows when the last check ran, with a <b>Repair</b> button.</li>
+<li><b>A stuck source can't block a check.</b> Each source has two minutes to answer, and the others finish.</li>
+<li><b>Asks before quitting an open app:</b> <b>Quit and Update</b> or <b>Skip</b>, once for each open app. Automatic updates still skip open apps.</li>
+<li><b>PrismPack's own updates are in Activity.</b> A failed self-update is logged too.</li>
+</ul>
+<p><b>Known issues</b></p>
+<ul>
+<li>Updating PrismPack from its own list asks whether to quit PrismPack. <b>Quit and Update</b> is safe there.</li>
+<li>Some app updates are missed or listed twice, and background checks or notifications may not always arrive. See the open issues.</li>
+</ul>
+<p><b>About this release.</b> PrismPack started over at 1.0 in its own repo. This is the original beta from 30 November 2026, rebuilt with its new app ID and version number. The code that moved settings over from UpdateScout, its predecessor, was taken out.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.4/PrismPack-1.0.0-beta.4-macos.zip"
+                sparkle:version="4"
+                sparkle:shortVersionString="1.0.0-beta.4"
+                sparkle:edSignature="a7eQhLFSP0LOZRe2S0n4jZavAWFHfbCR/PoQV9V8WUXGdg/XJ40bao2xi3Fe8w//DjaS7LtxTeKL/DGZLX14Cg==" length="5951806"
+                type="application/octet-stream"/>
+        </item>
+        <item>
+            <title>Version 1.0.0-beta.3</title>
+            <pubDate>Sun, 20 Dec 2026 18:15:52 -0000</pubDate>
+            <description><![CDATA[<h2>PrismPack 1.0.0 beta 3</h2>
+<p>Fixes and a better Activity page.</p>
+<ul>
+<li><b>Apps that Homebrew wrongly calls outdated.</b> Homebrew can list an app as outdated when the installed and latest versions are the same, so it stays in the list forever. PrismPack now skips these and notes it once in Activity.</li>
+<li><b>Activity details.</b> Each entry opens to show the exact time, source, versions, command, how long it took and the version found afterwards.</li>
+<li><b>Export Activity</b> saves a plain text report. <b>Copy to Clipboard</b> copies the entries you ticked.</li>
+<li><b>Release Notes</b> opens on the newest version.</li>
+</ul>
+<p><b>Known issues</b></p>
+<ul>
+<li>Background checks can stop after PrismPack updates itself (fixed in beta 4).</li>
+<li>Some app updates are missed or listed twice. See the open issues.</li>
+</ul>
+<p><b>About this release.</b> PrismPack started over at 1.0 in its own repo. This is the original beta from 26 November 2026, rebuilt with its new app ID and version number. The code that moved settings over from UpdateScout, its predecessor, was taken out.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.3/PrismPack-1.0.0-beta.3-macos.zip"
+                sparkle:version="3"
+                sparkle:shortVersionString="1.0.0-beta.3"
+                sparkle:edSignature="hZDIZ3EQlG6EwflhH1YNI32iu6uuOvWxKcV7s+88Akj+09Ny3Q3Ys2QYf6LfH/QI1FEu0V/Sfw/8qYh79kazDg==" length="5932848"
+                type="application/octet-stream"/>
+        </item>
+        <item>
+            <title>Version 1.0.0-beta.2</title>
+            <pubDate>Sun, 20 Dec 2026 18:15:52 -0000</pubDate>
+            <description><![CDATA[<h2>PrismPack 1.0.0 beta 2</h2>
+<p>Fixes from the first beta.</p>
+<ul>
+<li><b>One copy, always the newest.</b> A second launch shows the first copy's window. A newer build closes the older one.</li>
+<li><b>Homebrew apps that wouldn't update.</b> Apps that need your password now wait for you instead of failing in the background. A leftover copy from a failed upgrade gets a <b>Repair and Update</b> button, and failures show Homebrew's real message.</li>
+<li><b>No endless retries.</b> After two failures in a row, automatic updates stop trying that app until a new version arrives. Updating by hand still works.</li>
+<li><b>One password prompt, and it says why.</b> It names what the password is for and what set it off.</li>
+<li><b>Notifications</b> have Open and Dismiss buttons and are removed once used.</li>
+<li><b>Daily cleanup</b> clears Homebrew's old versions and downloads, and the pip and npm caches, at most once every 23 hours. Nothing you installed is removed. You can turn it off in Settings.</li>
+<li><b>Set up window</b> on first launch: Homebrew and mas first, then optional Full Disk Access.</li>
+<li><b>Look-alikes.</b> Two editions of one product that share an app ID are shown as look-alikes, with nothing suggested to remove.</li>
+</ul>
+<p><b>Known issues</b></p>
+<ul>
+<li>Homebrew can list an app as outdated when it isn't (fixed in beta 3).</li>
+<li>Background checks can stop after PrismPack updates itself (fixed in beta 4).</li>
+<li>The Full Disk Access steps were written for a beta of macOS 27.3 and may differ from the released version.</li>
+</ul>
+<p><b>About this release.</b> PrismPack started over at 1.0 in its own repo. This is the original beta from 25 November 2026, rebuilt with its new app ID and version number. The code that moved settings over from UpdateScout, its predecessor, was taken out.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.2/PrismPack-1.0.0-beta.2-macos.zip"
+                sparkle:version="2"
+                sparkle:shortVersionString="1.0.0-beta.2"
+                sparkle:edSignature="hIQC7q2on+ZmdEKNH+9DIw30/JpEWFgSqVrxhqecnJTyAGk+uqk1nCfbjzafLj90wvcJxViqkNXtYaNdP7FhCw==" length="5879784"
+                type="application/octet-stream"/>
+        </item>
+        <item>
+            <title>Version 1.0.0-beta.1</title>
+            <pubDate>Sun, 20 Dec 2026 18:15:52 -0000</pubDate>
+            <description><![CDATA[<h2>PrismPack 1.0.0 beta 1</h2>
+<p>The first beta.</p>
+<ul>
+<li><b>One window</b> with Updates, Installed, Orphaned App Files, Discover, Activity and Settings. A prism in the menu bar opens it.</li>
+<li><b>Updates</b> from Homebrew, the Mac App Store, Sparkle apps, Python, npm, Rust, Ruby gems, editor extensions, GitHub releases and your own sources. They run side by side, with one password per batch.</li>
+<li><b>Discover</b> finds and installs apps, tools, fonts and extensions, with descriptions, pictures and font previews.</li>
+<li><b>Installed</b> lists everything on your Mac, compares duplicates side by side, and can move an app to Homebrew when that is better for it.</li>
+<li><b>Uninstall and clean-up</b> move an app and the files it left behind to the Trash, and find files from apps you already removed.</li>
+<li><b>Stable or Beta</b> for each app, automatic updates you turn on yourself, and ways to hide updates.</li>
+</ul>
+<p><b>Known issues</b></p>
+<ul>
+<li>A second launch can open a second window and menu bar icon (fixed in beta 2).</li>
+<li>Some Homebrew apps fail to update in the background, and automatic updates keep retrying them (fixed in beta 2).</li>
+<li>Homebrew can list an app as outdated when it isn't (fixed in beta 3).</li>
+<li>Background checks can stop after PrismPack updates itself (fixed in beta 4).</li>
+</ul>
+<p>Please use the newest beta; this one is here for the record.</p>
+<p><b>About this release.</b> PrismPack started over at 1.0 in its own repo. This is the original beta from 3 November 2026, rebuilt with its new app ID and version number. The code that moved settings over from UpdateScout, its predecessor, was taken out.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.1/PrismPack-1.0.0-beta.1-macos.zip"
+                sparkle:version="1"
+                sparkle:shortVersionString="1.0.0-beta.1"
+                sparkle:edSignature="7mS5H+EWArkNG7tXlzzfMZDR+tu7VUeEe8B9dTBudZIneNtH3hjJHk/jJlVtkEc2FJWkOcZYtyi1Yx8lNk9SAA==" length="5845216"
+                type="application/octet-stream"/>
+        </item>
     </channel>
 </rss>

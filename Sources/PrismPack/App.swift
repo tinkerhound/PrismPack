@@ -40,6 +40,7 @@ struct Main {
             let after = Store.load()
             Notifier.notifyNewUpdates(fresh, waiting: after.items.filter { !after.isHidden($0) })
             Notifier.notifyAdoptionDigest(digest)
+            await Cleanup.runIfDue()
             // Give the notification a moment to post before exiting.
             try? await Task.sleep(for: .seconds(2))
             semaphore.signal()
@@ -66,10 +67,21 @@ struct PrismPackApp: App {
             }
             // `--open-settings` also opens the status window first, so the
             // centring path being exercised is the real one.
+            // `--show-fda-helper` opens the Full Disk Access helper window by itself (testing).
+            if CommandLine.arguments.contains("--show-fda-helper") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { FullDiskAccess.showHelper() }
+            }
             if CommandLine.arguments.contains("--open-settings") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { UpdatesWindow.shared.show() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { SettingsWindow.shared.show() }
             }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: .prismPackQuitForNewer, object: nil, queue: .main
+        ) { note in
+            let sender = (note.userInfo?["pid"] as? Int32) ?? (note.userInfo?["pid"] as? Int).map(Int32.init) ?? 0
+            guard sender != ProcessInfo.processInfo.processIdentifier else { return }
+            AppDelegate.quitWithoutAsking()
         }
         // When the askpass dialog closes, bring the status window back to the
         // front (the auth prompt pushes us behind other apps).
@@ -80,16 +92,9 @@ struct PrismPackApp: App {
                 UpdatesWindow.shared.show()
             }
         }
-        // First launch with missing dependencies or no Full Disk Access →
-        // open Settings so the Setup section can offer them.
-        if !UserDefaults.standard.bool(forKey: "didFirstRunSetup") {
-            UserDefaults.standard.set(true, forKey: "didFirstRunSetup")
-            if Shell.which("brew") == nil || Shell.which("mas") == nil || !FullDiskAccess.isGranted {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    SettingsWindow.shared.show()
-                }
-            }
-        }
+        // First launch: the Setup window (tools, then optional Full Disk
+        // Access), even when nothing is missing.
+        UserDefaults.standard.set(true, forKey: "didFirstRunSetup")
     }
 
     // The status item is an NSStatusItem (StatusItemController), so left and

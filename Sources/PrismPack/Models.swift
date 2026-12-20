@@ -205,6 +205,14 @@ extension UpdateItem {
 /// is named (`REPO` in scripts/release.sh
 /// must match).
 enum AppIdentity {
+    /// A throwaway profile for testing first-run screens:
+    /// started with PRISMPACK_SUPPORT_DIR=<empty folder> in a copy of the app
+    /// that has its own bundle ID. It keeps its data in that folder, and
+    /// skips the launch agent, the updater and the daily
+    /// cleanup, so it can't touch the real setup.
+    static let freshProfileFolder: String? = ProcessInfo.processInfo.environment["PRISMPACK_SUPPORT_DIR"]
+    static var isFreshProfile: Bool { freshProfileFolder != nil }
+
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "PrismPack"
     static let repo = "tinkerhound/PrismPack"
 }

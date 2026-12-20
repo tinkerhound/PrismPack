@@ -6,6 +6,20 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.2 (25 November 2026)
+### Added
+- Set up window on first launch.
+- Daily cleanup of package manager caches.
+- Repair and Update for Homebrew apps stuck on a failed upgrade.
+- Open and Dismiss buttons on notifications.
+### Changed
+- One password prompt that says what it is for.
+- Two editions of one product are shown as look-alikes, not duplicates.
+### Fixed
+- A second launch no longer opens a second window and menu bar icon.
+- Homebrew apps that need a password wait for you instead of failing in the background.
+- Automatic updates stop after two failures in a row.
+
 ## 1.0.0-beta.1 (3 November 2026)
 ### Added
 - One window with Updates, Installed, Orphaned App Files, Discover, Activity and Settings.

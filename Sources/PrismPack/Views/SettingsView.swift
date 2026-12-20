@@ -391,7 +391,14 @@ struct SettingsView: View {
                     )) {
                         HStack(spacing: 8) {
                             GlassIconTile(style: SourceStyle.forSource(source.id), size: 22)
-                            Text(source.displayName)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.displayName)
+                                // The last check's error, as on the Updates page.
+                                if let error = controller.state.sourceErrors[source.id] {
+                                    Label(error, systemImage: "exclamationmark.triangle")
+                                        .font(.caption).foregroundStyle(Color.orange.readable).lineLimit(2)
+                                }
+                            }
                         }
                     }
                 }

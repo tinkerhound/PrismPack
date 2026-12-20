@@ -9,7 +9,7 @@ final class UpdateController: ObservableObject {
         HomebrewSource(), MASSource(), SystemUpdateSource(),
         CaskOracleSource(), ComponentsSource(), SparkleSource(), CustomSource(),
         PythonSource(), NPMSource(), CargoSource(), GemSource(), EditorExtensionsSource(),
-        GitHubReleasesSource()
+        GitHubReleasesSource(), SeratoSource()
     ]
 
     @Published var state = Store.load()
@@ -248,7 +248,9 @@ final class UpdateController: ObservableObject {
             for await (sourceID, result) in group {
                 switch result {
                 case .success(let found): items += found
-                case .failure(let error): errors[sourceID] = error.localizedDescription
+                case .failure(let error):
+                    if let partial = error as? PartialDetection { items += partial.items }
+                    errors[sourceID] = error.localizedDescription
                 }
             }
             // The same app can be found by several detectors (e.g. a Sparkle app

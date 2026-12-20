@@ -223,6 +223,14 @@ enum AppIdentity {
     static let repo = "tinkerhound/PrismPack"
 }
 
+/// Some of a source's items were found and part of the check failed: the
+/// items are kept and the message shows as the source's error.
+struct PartialDetection: LocalizedError {
+    let items: [UpdateItem]
+    let message: String
+    var errorDescription: String? { message }
+}
+
 enum PrismPackError: LocalizedError {
     case toolMissing(String, hint: String)
     case commandFailed(String, output: String)

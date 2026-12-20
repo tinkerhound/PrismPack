@@ -229,3 +229,86 @@ struct SystemUpdateBuildTests {
         #expect(!SystemUpdateSource.isMacOS(title: "SF Symbols", label: "SFSymbolsAuto-27.3"))
     }
 }
+
+/// Item 5 (#14, #15): Serato DJ Lite and DJ Pro share one bundle ID.
+struct SeratoTests {
+    private let lite = SeratoSource.editions[0]
+    private let pro = SeratoSource.editions[1]
+
+    /// Trimmed from Serato's download page (December 2026): the current
+    /// version, the archive's older one, and the Mac installer's file name.
+    private let proPage = """
+        <h1 class="mb-0 mt-0 text-center">Download Serato DJ Pro</h1>
+        <h2>What’s New in 5.2.0</h2><p>Serato DJ Pro 5.1.0 is now supported for use with macOS 27.</p>
+        "Click to download manually.","Serato DJ Pro 5.2.0 should be downloading automatically.",
+        "Serato DJ Pro 5.1.0 should be downloading automatically.",
+        156268,"Serato DJ Pro 5.2.0.pkg","text\\u002Fhtml; charset=UTF-8",1055715688,"macOS installer"
+        """
+    private let litePage = """
+        <h1>Download Serato DJ Lite</h1>
+        "Serato DJ Lite 5.1.0 should be downloading automatically.","Serato DJ Lite 5.2.0 should be downloading automatically."
+        """
+
+    private func app(_ name: String, _ version: String, folder: String = "/Applications") -> AppFacts {
+        AppFacts(name: name, path: "\(folder)/\(name).app", bundleID: "com.serato.seratodj", version: version)
+    }
+
+    @Test func readsTheNewestVersionFromEachPage() {
+        #expect(SeratoSource.latestVersion(in: proPage, edition: pro) == "5.2.0")
+        #expect(SeratoSource.latestVersion(in: litePage, edition: lite) == "5.2.0")
+        // One edition's page never answers for the other.
+        #expect(SeratoSource.latestVersion(in: proPage, edition: lite) == nil)
+    }
+
+    @Test func aChangedPageGivesNoVersion() {
+        #expect(SeratoSource.latestVersion(in: "<h1>Download Serato DJ Pro</h1><p>Get the latest</p>", edition: pro) == nil)
+        #expect(SeratoSource.latestVersion(in: "", edition: pro) == nil)
+    }
+
+    @Test func editionsAreFoundByNameAndPath() {
+        let apps = [app("Serato DJ Lite", "5.2.0"), app("Serato DJ Pro", "4.0.5")]
+        #expect(SeratoSource.copy(of: lite, in: apps) == .init(path: "/Applications/Serato DJ Lite.app", version: "5.2.0"))
+        #expect(SeratoSource.copy(of: pro, in: apps) == .init(path: "/Applications/Serato DJ Pro.app", version: "4.0.5"))
+        #expect(SeratoSource.copy(of: pro, in: [app("Serato DJ Lite", "5.2.0")]) == nil)
+    }
+
+    @Test func rowOpensTheDownloadPageOnlyWhenNewer() throws {
+        let copy = SeratoSource.Copy(path: "/Applications/Serato DJ Pro.app", version: "4.0.5")
+        let row = try #require(SeratoSource.item(for: pro, copy: copy, latest: "5.2.0"))
+        #expect(!row.scriptedInstall)
+        #expect(row.url == "https://serato.com/dj/pro/downloads")
+        #expect(row.appPath == copy.path)
+        #expect(row.id == "serato|serato:pro|Serato DJ Pro|5.2.0")
+        #expect(SeratoSource.item(for: pro, copy: copy, latest: "4.0.5") == nil)
+    }
+
+    @Test func editionsAreNotDuplicatesButTwoCopiesAre() {
+        func named(_ file: String, _ plist: String?) -> AppFacts {
+            AppFacts(name: file, path: "/Applications/\(file).app", bundleID: "com.serato.seratodj",
+                     version: "1.0", plistName: plist)
+        }
+        // Serato's own Info.plist names differ: two editions, no card.
+        #expect(Duplicates.copyKey(named("Serato DJ Lite", "Serato DJ Lite"))
+                != Duplicates.copyKey(named("Serato DJ Pro", "Serato DJ Pro")))
+        // Finder's renamed copies keep their plist name: still one card.
+        #expect(Duplicates.copyKey(named("Foo", "Foo")) == Duplicates.copyKey(named("Foo copy", "Foo")))
+        #expect(Duplicates.copyKey(named("Foo", "Foo")) == Duplicates.copyKey(named("Foo 2", "Foo")))
+        // No plist name: the file name without Finder's suffix.
+        #expect(Duplicates.copyKey(named("Foo", nil)) == Duplicates.copyKey(named("Foo copy", nil)))
+        #expect(Duplicates.copyKey(named("Foo", nil)) == Duplicates.copyKey(named("Foo copy 3", nil)))
+        #expect(Duplicates.copyKey(named("Serato DJ Lite", nil)) != Duplicates.copyKey(named("Serato DJ Pro", nil)))
+    }
+
+    @Test func aBrokenPageKeepsTheOtherEditionsRow() {
+        let row = UpdateItem(sourceID: "serato", name: "Serato DJ Pro", installedVersion: "4.0.5",
+                             latestVersion: "5.2.0", installToken: "serato:pro", scriptedInstall: false)
+        let error: Error = PartialDetection(items: [row], message: "Couldn't read")
+        #expect((error as? PartialDetection)?.items == [row])
+        #expect(error.localizedDescription == "Couldn't read")
+    }
+
+    @Test func seratoIsABuiltInSourceWithItsOwnStyle() {
+        #expect(UpdateController.allSources.contains { $0.id == "serato" })
+        #expect(SourceStyle.forSource("serato").symbol == "headphones")
+    }
+}

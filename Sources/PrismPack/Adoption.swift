@@ -67,6 +67,9 @@ struct AppFacts: Equatable {
     /// Sparkle, Squirrel, Microsoft AutoUpdate or Google's updater, if found.
     var updater: String? = nil
     var feedURL: URL? = nil
+    /// The app's own name from Info.plist (CFBundleDisplayName, else
+    /// CFBundleName), which a renamed copy keeps.
+    var plistName: String? = nil
     var fileName: String { (path as NSString).lastPathComponent }
 }
 
@@ -313,7 +316,9 @@ enum Adoption {
                         build: plist["CFBundleVersion"] as? String,
                         hasMASReceipt: fm.fileExists(atPath: path + "/Contents/_MASReceipt"),
                         isIOSApp: fm.fileExists(atPath: path + "/Wrapper") || fm.fileExists(atPath: path + "/WrappedBundle"),
-                        updater: updater, feedURL: feed?.scheme?.hasPrefix("http") == true ? feed : nil)
+                        updater: updater, feedURL: feed?.scheme?.hasPrefix("http") == true ? feed : nil,
+                        plistName: ((plist["CFBundleDisplayName"] ?? plist["CFBundleName"]) as? String)
+                            .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 })
     }
 
     // MARK: - Download size (read when the review sheet opens)

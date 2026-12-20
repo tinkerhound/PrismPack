@@ -24,6 +24,7 @@ struct SourceStyle {
         case "editors":    SourceStyle(symbol: "puzzlepiece.extension.fill", color: .indigo)
         case "cargo":      SourceStyle(symbol: "gearshape.2.fill",     color: Theme.rustCopper)
         case "gem":        SourceStyle(symbol: "diamond.fill",         color: Theme.rubyCrimson)
+        case "serato":     SourceStyle(symbol: "headphones",           color: Theme.olive)
         case "leftover":   SourceStyle(symbol: "trash.slash.fill",     color: Theme.leftoverPink)
         case "hidden":     SourceStyle(symbol: "eye",                  color: Theme.navy)
         default:           SourceStyle(symbol: "arrow.down.circle.fill", color: .accentColor)
@@ -195,6 +196,14 @@ enum Theme {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(displayP3Red: 0.93, green: 0.30, blue: 0.52, alpha: 1)
             : NSColor(displayP3Red: 0.68, green: 0.06, blue: 0.36, alpha: 1)
+    })
+
+    /// Serato: olive, between Sparkle's yellow and Custom's green, as no
+    /// other section uses it. Deep enough in light mode for white text.
+    static let olive = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(displayP3Red: 0.72, green: 0.80, blue: 0.32, alpha: 1)
+            : NSColor(displayP3Red: 0.42, green: 0.50, blue: 0.10, alpha: 1)
     })
 
     /// The Hidden section's colour, so no two sections share one.

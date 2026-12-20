@@ -281,10 +281,6 @@ struct DuplicateActions: View {
             case .twoCopies:
                 // Side by side, and the user picks.
                 DuplicateCompare(group: group)
-            case .lookAlikes:
-                Label(group.advice, systemImage: "square.on.square")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             case .twoStores(let cask):
                 Label(group.advice, systemImage: "square.on.square")
                     .font(.callout).foregroundStyle(.secondary)

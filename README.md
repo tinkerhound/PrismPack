@@ -51,7 +51,52 @@ betas and the final release.
 - **Uninstall goes to the Trash**, and shows what will move first.
 - **Apps linked to GitHub** only accept a download signed by the same developer. Unsigned apps
   need a clear OK first.
-- **Full Disk Access is optional.** It is only used to clear app data that macOS protects.
+- **Full Disk Access is optional.** Updates and installs never need it. See
+  [Full Disk Access, and the macOS 27.3 warnings](#full-disk-access-and-the-macos-273-warnings).
+
+## Full Disk Access, and the macOS 27.3 warnings
+**You can skip this.** PrismPack finds and installs updates without Full Disk Access.
+
+**What PrismPack uses it for:** macOS guards the folders where apps keep their data. With Full
+Disk Access, PrismPack can move those folders to the Trash when you remove an app or clean up
+orphaned files. You see the list first. Without it, PrismPack shows you the folders in Finder
+so you can move them yourself.
+
+**What changed:** since macOS 27.3, Apple shows strong warnings before any app gets this access.
+They describe what Full Disk Access allows in general, not something macOS found in PrismPack.
+If you allowed PrismPack before updating to 27.3, it stays allowed.
+
+| macOS asks you to confirm | What PrismPack does |
+|---|---|
+| Read, Change, Delete, and Export All Your Data | Looks for files that apps left behind, and moves the ones you choose to the Trash |
+| View Hidden and Recently Deleted Photos | Nothing. It comes with Full Disk Access and can't be left out |
+| Browse As You on Websites | Nothing. It comes with Full Disk Access and can't be left out |
+
+The access itself is broad, so only allow it if you trust PrismPack. The code is here to read.
+Tools that PrismPack starts, such as Homebrew or a custom command you added, can get the same
+access while they run.
+
+**To allow it on macOS 27.3 or later:**
+1. Open **System Settings → Privacy & Security → Full Disk Access**.
+2. Click **+** and choose PrismPack.
+3. Click **Bypass System Protections**. That is Apple's name for giving full access.
+4. Confirm the three items above, then click **Turn On Full Disk Access**.
+5. Enter your password and click **Modify Settings**.
+6. Quit PrismPack and open it again.
+
+macOS also offers **Choose Folders**, which allows only the folders you pick. That hasn't been
+tested with PrismPack yet.
+
+**To remove it:** select PrismPack in the same list and click **−**.
+
+**Similar name, different permission:** macOS 27.3 also has **System & App Protection
+Override**, for apps that control other apps. PrismPack doesn't need it, so don't add it there.
+
+On macOS 15 to 27.2, switch PrismPack on in the Full Disk Access list instead. Apple explains
+both permissions in [this support article](https://support.apple.com/149699).
+
+> The steps inside PrismPack 1.0.0-beta.4 and earlier were written for a test version of 27.3.
+> Follow the ones above until beta 5.
 
 ## Update sources
 

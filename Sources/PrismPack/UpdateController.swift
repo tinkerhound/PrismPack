@@ -486,6 +486,24 @@ final class UpdateController: ObservableObject {
         for candidate in state.visibleAdoptions where candidate.isSafe { adopt(candidate) }
     }
 
+    /// Replace a GitHub-linked app with Homebrew's cask (#19, only from a click).
+    func moveFromGitHub(cask: String, appPath: String, name: String) {
+        update(Adopter.Job(action: "github", cask: cask, appPath: appPath).item(name: name))
+    }
+
+    /// Homebrew already installed a GitHub-linked app from its maker's tap:
+    /// only the link (and its update row) goes. Nothing is installed.
+    func removeGitHubLink(appPath: String, name: String, cask: String) {
+        GitHubApps.save(GitHubApps.load().filter { $0.appPath != appPath })
+        state = Store.mutate { s in
+            s.items.removeAll { $0.sourceID == "github" && $0.appPath == appPath }
+            s.log(ActivityEntry(kind: .removed, title: name,
+                                detail: "GitHub link removed · Homebrew updates it (cask \(cask))",
+                                itemID: nil, sourceID: "github", seconds: 0))
+        }
+        loadInstalled()
+    }
+
     /// Replace an App Store copy with Homebrew's (only from a click).
     func switchToHomebrew(cask: String, appPath: String, name: String) {
         update(Adopter.Job(action: "switch", cask: cask, appPath: appPath).item(name: name))
@@ -665,6 +683,8 @@ final class UpdateController: ObservableObject {
         state = Store.mutate { s in
             s.adoptionCandidates.removeAll { $0.appPath == parsed.appPath }
             s.storeSwitches[parsed.appPath] = nil
+            // Its GitHub update row goes now, not at the next check.
+            if parsed.action == "github" { s.items.removeAll { $0.sourceID == "github" && $0.appPath == parsed.appPath } }
             if parsed.action == "untrack" {
                 s.adopted[parsed.cask] = nil
                 s.adoptedBehind[parsed.cask] = nil
@@ -672,14 +692,20 @@ final class UpdateController: ObservableObject {
                                     detail: "Homebrew stopped managing it (cask \(parsed.cask)). The app stays.",
                                     itemID: job.id, sourceID: job.sourceID, seconds: seconds))
             } else {
-                s.adopted[parsed.cask] = bundleID ?? ""
+                s.adopted[parsed.record] = bundleID ?? ""
+                let tap = GitHubToHomebrew.split(parsed.cask).map { " (tap \($0.tap))" } ?? ""
                 s.log(ActivityEntry(kind: .adopted, title: job.name,
-                                    detail: ["adopt": "Adopted in place", "switch": "Moved from the App Store"][parsed.action, default: "Replaced"]
-                                        + " · cask \(parsed.cask)",
+                                    detail: ["adopt": "Adopted in place", "switch": "Moved from the App Store",
+                                             "github": "Moved from GitHub releases"][parsed.action, default: "Replaced"]
+                                        + " · cask \(parsed.record)\(tap)",
                                     itemID: job.id, sourceID: job.sourceID, seconds: seconds))
             }
         }
         duplicates.removeAll { if case .twoStores(let cask) = $0.kind { return cask == parsed.cask }; return false }
+        // Homebrew updates it now: the GitHub link goes (only after the check passed).
+        if parsed.action == "github" {
+            GitHubApps.save(GitHubApps.load().filter { $0.appPath != parsed.appPath })
+        }
         loadInstalled()
     }
 

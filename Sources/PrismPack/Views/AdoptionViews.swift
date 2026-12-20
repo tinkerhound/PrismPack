@@ -494,13 +494,18 @@ struct StopManagingButton: View {
 /// "Move to Homebrew…" for an App Store app a cask also installs.
 /// Replace with one more step: Homebrew's old record of the
 /// cask, if any, goes first. Never suggested; only from this button.
+/// With `gitHubRepo`, the same for an app linked to GitHub releases (#19):
+/// the cask may come from the maker's own tap, which the pop-up names.
 struct SwitchToHomebrewButton: View {
     @EnvironmentObject var controller: UpdateController
     let cask: String
     let appPath: String
     let name: String
+    var gitHubRepo: String? = nil
 
-    private var job: UpdateItem { Adopter.Job(action: "switch", cask: cask, appPath: appPath).item(name: name) }
+    private var job: UpdateItem {
+        Adopter.Job(action: gitHubRepo == nil ? "switch" : "github", cask: cask, appPath: appPath).item(name: name)
+    }
 
     var body: some View {
         let state = controller.installStates[job.id]
@@ -526,6 +531,7 @@ struct SwitchToHomebrewButton: View {
     }
 
     private func confirm() {
+        if let gitHubRepo { return confirmGitHub(gitHubRepo) }
         let alert = NSAlert()
         alert.icon = AskpassDialog.badgeIcon(symbol: "exclamationmark")
         alert.messageText = "Move \(name) from the App Store to Homebrew?"
@@ -536,6 +542,74 @@ struct SwitchToHomebrewButton: View {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         if alert.runModal() == .alertFirstButtonReturn {
             controller.switchToHomebrew(cask: cask, appPath: appPath, name: name)
+        }
+    }
+
+    private func confirmGitHub(_ repo: String) {
+        let alert = NSAlert()
+        alert.icon = AskpassDialog.badgeIcon(symbol: "exclamationmark")
+        alert.messageText = "Move \(name) from GitHub releases to Homebrew?"
+        let short = GitHubToHomebrew.shortToken(cask)
+        let tapNote = GitHubToHomebrew.split(cask).map { parts in
+            "Homebrew's own list doesn't have \(name). It comes from \(parts.tap), a list run by the app's maker, not by Homebrew; "
+                + "its download is from github.com/\(repo). \(AppIdentity.name) adds that list and trusts only \(name) from it.\n\n"
+        } ?? ""
+        alert.informativeText = tapNote
+            + "Your copy moves to the Trash and Homebrew installs its own (cask \(short)). "
+            + "\(AppIdentity.name) checks that it's the same app from the same developer, so it keeps your settings and data, and puts your copy back if anything is wrong. "
+            + "Then Homebrew updates it and the GitHub link is removed. Quit \(name) first."
+        alert.addButton(withTitle: "Move to Homebrew")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        if alert.runModal() == .alertFirstButtonReturn {
+            controller.moveFromGitHub(cask: cask, appPath: appPath, name: name)
+        }
+    }
+}
+
+/// On a GitHub-linked app's Installed pop-up: Homebrew has it too (#19).
+/// Looked up when the pop-up opens; shows nothing until something is found.
+struct GitHubToHomebrewRow: View {
+    @EnvironmentObject var controller: UpdateController
+    let appPath: String
+    let name: String
+    @State private var offer: GitHubToHomebrew.Offer?
+    @State private var repo: String?
+
+    var body: some View {
+        Group {
+            if let offer, offer.managed {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Homebrew already updates this app").font(.callout.weight(.semibold))
+                        Text("Installed from \(offer.tap ?? offer.cask). The GitHub link isn't needed.")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    Button("Remove GitHub Link") {
+                        controller.removeGitHubLink(appPath: appPath, name: name,
+                                                    cask: GitHubToHomebrew.shortToken(offer.cask))
+                        self.offer = nil
+                    }.glass().fixedSize()
+                }
+            } else if let offer, let repo {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Update with Homebrew instead").font(.callout.weight(.semibold))
+                        Text(offer.tap.map { "From \($0), run by the app's maker, not by Homebrew." }
+                             ?? "Homebrew has it (cask \(offer.cask)).")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    SwitchToHomebrewButton(cask: offer.cask, appPath: appPath, name: name, gitHubRepo: repo)
+                        .fixedSize()
+                }
+            }
+        }
+        .task(id: appPath) {
+            guard let link = GitHubApps.load().first(where: { $0.appPath == appPath }) else { return }
+            let found = await GitHubToHomebrew.offer(for: link)
+            repo = link.repo
+            offer = found
         }
     }
 }

@@ -12,6 +12,9 @@ import Security
 /// - `untrack`: "Stop managing with Homebrew" (and a duplicate's "Stop
 ///   Homebrew tracking it"): only the cask's Caskroom record goes, after
 ///   checking it holds no app. Never `brew uninstall`, which deletes the app.
+/// - `github`: an app linked to GitHub releases replaced by a cask (#19),
+///   from the main list or, as `owner/tap/token`, from its maker's own tap,
+///   which is added first with only that cask trusted. Then like `replace`.
 struct Adopter: UpdateSource {
     let id = "adopt"
     let displayName = "Homebrew adoption"
@@ -22,6 +25,8 @@ struct Adopter: UpdateSource {
         let appPath: String
 
         var token: String { "\(action):\(cask)|\(appPath)" }
+        /// The name of Homebrew's record (Caskroom folder): a tap cask's short token.
+        var record: String { GitHubToHomebrew.shortToken(cask) }
 
         init(action: String, cask: String, appPath: String) {
             self.action = action; self.cask = cask; self.appPath = appPath
@@ -48,20 +53,28 @@ struct Adopter: UpdateSource {
         token.wholeMatch(of: #/[a-z0-9@+._-]+/#) != nil
     }
 
+    /// The cask a job may name: a plain token, or for `github` a tap cask.
+    static func validJobCask(_ job: Job) -> Bool {
+        validToken(job.cask) || (job.action == "github" && GitHubToHomebrew.validTapCask(job.cask))
+    }
+
     func detect() async throws -> [UpdateItem] { [] }
 
     /// Replacing with a pkg cask runs its installer, which needs the password.
     func needsAdmin(_ item: UpdateItem) -> Bool {
         guard let job = Job(token: item.installToken) else { return false }
         // Moving an App Store copy always needs admin: it's owned by root.
-        return job.action == "switch" || (job.action == "replace"
+        return job.action == "switch" || (["replace", "github"].contains(job.action)
             && (HomebrewSource.isInstallerCask(job.cask) || Self.isRootOwned(job.appPath)))
     }
 
     func install(_ item: UpdateItem, progress: @escaping @Sendable (String) -> Void) async throws {
-        guard let job = Job(token: item.installToken), Self.validToken(job.cask),
+        guard let job = Job(token: item.installToken), Self.validJobCask(job),
               let brew = HomebrewSource.brewPath else {
             throw PrismPackError.parseFailure("adoption job \(item.installToken)")
+        }
+        if job.action == "github" {
+            return try await fromGitHub(job, name: item.name, brew: brew, progress: progress)
         }
         let cask = try await Self.liveCask(job.cask, brew: brew)
         switch job.action {
@@ -95,6 +108,74 @@ struct Adopter: UpdateSource {
             try? await Self.removeRecord(job.cask)
             throw error
         }
+    }
+
+    // MARK: From GitHub releases (#19)
+
+    /// A GitHub-linked app to Homebrew. For a tap cask: the tap is added and
+    /// only this cask trusted (`brew trust --cask`), and both are undone if
+    /// anything fails. The cask Homebrew now has must still download from the
+    /// linked repo, or nothing is moved. Then the usual Replace.
+    private func fromGitHub(_ job: Job, name: String, brew: String,
+                            progress: @escaping @Sendable (String) -> Void) async throws {
+        guard let link = GitHubApps.load().first(where: { $0.appPath == job.appPath }) else {
+            throw PrismPackError.commandFailed("Move to Homebrew", output: "\(name) isn't linked to GitHub any more. Nothing was changed.")
+        }
+        // This exact copy, by its path (two copies share one bundle id).
+        if Duplicates.isRunning(job.appPath) {
+            throw PrismPackError.commandFailed("Move to Homebrew", output: "\(name) is open. Quit it, then try again.")
+        }
+        var addedTap: String?, trusted = false
+        do {
+            if let tap = GitHubToHomebrew.split(job.cask)?.tap {
+                // Only the linked repo's owner's own tap.
+                guard tap == GitHubToHomebrew.tapName(forRepo: link.repo) else {
+                    throw PrismPackError.commandFailed("Move to Homebrew", output: "\(tap) isn't run by the maker of github.com/\(link.repo).")
+                }
+                if !Self.isTapped(tap) {
+                    progress("Adding \(tap)…")
+                    try await run(brew, ["tap", tap], progress)
+                    addedTap = tap
+                }
+                if !(await Self.isTrusted(cask: job.cask, brew: brew)) {
+                    try await run(brew, ["trust", "--cask", job.cask], progress)
+                    trusted = true
+                }
+            }
+            let cask = try await Self.liveCask(job.cask, brew: brew)
+            if GitHubToHomebrew.split(job.cask) != nil {
+                guard let url = cask.url, GitHubToHomebrew.downloadsFrom(repo: link.repo, url: url) else {
+                    throw PrismPackError.commandFailed("Move to Homebrew",
+                        output: "The tap's cask no longer downloads from github.com/\(link.repo), so it wasn't used.")
+                }
+            }
+            guard !cask.pkg else {
+                throw PrismPackError.commandFailed("Move to Homebrew", output: "This cask runs an installer package, which this move doesn't do.")
+            }
+            try await replace(job, name: name, cask: cask, brew: brew, progress: progress)
+        } catch {
+            if trusted { _ = try? await Shell.run(brew, ["untrust", "--cask", job.cask]) }
+            if let addedTap { _ = try? await Shell.run(brew, ["untap", addedTap]) }
+            throw error
+        }
+    }
+
+    /// True when Homebrew has the tap (its folder under Library/Taps).
+    static func isTapped(_ tap: String) -> Bool {
+        let parts = tap.split(separator: "/")
+        guard parts.count == 2 else { return false }
+        return ["/opt/homebrew/Library/Taps", "/usr/local/Homebrew/Library/Taps"].contains {
+            FileManager.default.fileExists(atPath: "\($0)/\(parts[0])/homebrew-\(parts[1])")
+        }
+    }
+
+    /// True when Homebrew already trusts this cask or its whole tap.
+    static func isTrusted(cask: String, brew: String) async -> Bool {
+        guard let result = try? await Shell.run(brew, ["trust", "--json=v1"]), result.status == 0,
+              let json = try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: [String]]
+        else { return false }
+        let tap = GitHubToHomebrew.split(cask)?.tap ?? ""
+        return json["casks"]?.contains(cask) == true || json["taps"]?.contains(tap) == true
     }
 
     // MARK: Replace
@@ -170,7 +251,7 @@ struct Adopter: UpdateSource {
                 _ = try? await NSWorkspace.shared.recycle([URL(fileURLWithPath: job.appPath)])
             }
         }
-        try? await Self.removeRecord(job.cask)
+        try? await Self.removeRecord(job.record)
         if cask.pkg {
             for id in cask.pkgutilIDs where id.wholeMatch(of: #/[A-Za-z0-9._-]+/#) != nil {
                 _ = try? await Shell.runPrivileged("/usr/sbin/pkgutil --forget \(Self.quoted(id))",
@@ -272,7 +353,7 @@ struct Adopter: UpdateSource {
     /// same path with the same bundle id, and it's the cask's version.
     private func verify(_ job: Job, bundleID: String, version: String) throws {
         let fm = FileManager.default
-        let recorded = ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"].contains { fm.fileExists(atPath: "\($0)/\(job.cask)") }
+        let recorded = ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"].contains { fm.fileExists(atPath: "\($0)/\(job.record)") }
         guard recorded else { throw failed("Homebrew didn't record \(job.cask).") }
         guard let after = Adoption.facts(at: job.appPath) else { throw failed("The app isn't at \(job.appPath) any more.") }
         guard after.bundleID == bundleID else { throw failed("The app's bundle ID changed (\(after.bundleID)).") }

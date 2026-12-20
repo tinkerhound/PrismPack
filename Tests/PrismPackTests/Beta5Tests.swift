@@ -449,3 +449,123 @@ extension BrewQuirkTests {
         #expect(FullDiskAccess.warningNote.contains("Read") == false)
     }
 }
+
+struct GitHubToHomebrewTests {
+    private let spreadPaper = """
+    cask "spreadpaper" do
+      version "1.11.0"
+      sha256 "93177c3c39dc74f13b108d2eeb90765c1b07f8963b075796cb4a4d7593dec292"
+
+      url "https://github.com/spreadpaper/SpreadPaper/releases/download/v#{version}/SpreadPaper.zip"
+      name "SpreadPaper"
+      homepage "https://spreadpaper.app/"
+
+      livecheck do
+        url "https://example.com/appcast.xml"
+        strategy :github_latest
+      end
+
+      app "SpreadPaper.app"
+    end
+    """
+
+    @Test func tapCaskTokensAreStrict() {
+        #expect(GitHubToHomebrew.validTapCask("spreadpaper/tap/spreadpaper"))
+        #expect(GitHubToHomebrew.validTapCask("some-owner/tap/app.name@beta"))
+        #expect(!GitHubToHomebrew.validTapCask("spreadpaper"))
+        #expect(!GitHubToHomebrew.validTapCask("a/b/c/d"))
+        #expect(!GitHubToHomebrew.validTapCask("-x/tap/app"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/-tap/app"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/--force"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/.."))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/a..b"))
+        #expect(!GitHubToHomebrew.validTapCask("Owner/tap/app"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/app; rm -rf ~"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/app\n"))
+        #expect(!GitHubToHomebrew.validTapCask("owner/tap/$(x)"))
+        #expect(!GitHubToHomebrew.validTapCask("owner//app"))
+    }
+
+    @Test func jobsAcceptTapCasksOnlyForGitHub() {
+        let tap = "spreadpaper/tap/spreadpaper"
+        #expect(Adopter.validJobCask(Adopter.Job(action: "github", cask: tap, appPath: "/Applications/SpreadPaper.app")))
+        #expect(!Adopter.validJobCask(Adopter.Job(action: "replace", cask: tap, appPath: "/x.app")))
+        #expect(!Adopter.validJobCask(Adopter.Job(action: "switch", cask: tap, appPath: "/x.app")))
+        #expect(Adopter.validJobCask(Adopter.Job(action: "github", cask: "spreadpaper", appPath: "/x.app")))
+        // The token round-trips, slashes and all.
+        let job = Adopter.Job(action: "github", cask: tap, appPath: "/Applications/SpreadPaper.app")
+        #expect(Adopter.Job(token: job.token) == job)
+        #expect(job.record == "spreadpaper")
+        #expect(GitHubToHomebrew.split(tap)?.tap == "spreadpaper/tap")
+        #expect(GitHubToHomebrew.tapName(forRepo: "SpreadPaper/SpreadPaper") == "spreadpaper/tap")
+    }
+
+    @Test func parsesTheCaskWithoutLivecheckURLs() {
+        let cask = GitHubToHomebrew.parseCask(spreadPaper)
+        #expect(cask?.token == "spreadpaper")
+        #expect(cask?.urls == ["https://github.com/spreadpaper/SpreadPaper/releases/download/v#{version}/SpreadPaper.zip"])
+        #expect(cask?.apps == ["SpreadPaper.app"])
+        #expect(cask?.pkg == false)
+    }
+
+    @Test func acceptsOnlyDownloadsFromTheLinkedRepo() {
+        let cask = GitHubToHomebrew.parseCask(spreadPaper)!
+        #expect(GitHubToHomebrew.accepts(cask, repo: "spreadpaper/SpreadPaper", appFile: "SpreadPaper.app"))
+        // Another repo of the same owner, or another owner, doesn't count.
+        #expect(!GitHubToHomebrew.accepts(cask, repo: "spreadpaper/Other", appFile: "SpreadPaper.app"))
+        #expect(!GitHubToHomebrew.accepts(cask, repo: "someone/SpreadPaper", appFile: "SpreadPaper.app"))
+        // A different app file.
+        #expect(!GitHubToHomebrew.accepts(cask, repo: "spreadpaper/SpreadPaper", appFile: "Other.app"))
+        let repo = "o/App"
+        #expect(GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://github.com/o/app/releases/download/v1/App.dmg"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://github.com/o/App/releases/download/"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://github.com/o/App-evil/releases/download/v1/A.dmg"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://github.com/o/App/releases/download/../../x/A.dmg"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "http://github.com/o/App/releases/download/v1/A.dmg"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://evil.com/https://github.com/o/App/releases/download/v1"))
+        #expect(!GitHubToHomebrew.downloadsFrom(repo: repo, url: "https://github.com/o/App/archive/v1.zip"))
+    }
+
+    @Test func everyArchURLMustComeFromTheRepo() {
+        let mixed = """
+        cask "app" do
+          on_arm do
+            url "https://github.com/o/App/releases/download/v1/App-arm.dmg"
+          end
+          on_intel do
+            url "https://cdn.example.com/App-intel.dmg"
+          end
+          app "App.app"
+        end
+        """
+        let cask = GitHubToHomebrew.parseCask(mixed)!
+        #expect(cask.urls.count == 2)
+        #expect(!GitHubToHomebrew.accepts(cask, repo: "o/App", appFile: "App.app"))
+        let pkg = GitHubToHomebrew.parseCask("""
+        cask "app" do
+          url "https://github.com/o/App/releases/download/v1/App.pkg"
+          pkg "App.pkg"
+        end
+        """)!
+        #expect(!GitHubToHomebrew.accepts(pkg, repo: "o/App", appFile: "App.app"))
+        let built = GitHubToHomebrew.parseCask("cask \"app\" do\n  url do\n  end\n  app \"App.app\"\nend")!
+        #expect(!GitHubToHomebrew.accepts(built, repo: "o/App", appFile: "App.app"))
+    }
+
+    @Test func receiptNamesTheTap() {
+        let receipt = #"{"installed_on_request": true, "source": {"tap": "spreadpaper/tap", "version": "1.11.0"}}"#
+        #expect(GitHubToHomebrew.receiptTap(Data(receipt.utf8)) == "spreadpaper/tap")
+        #expect(GitHubToHomebrew.receiptTap(Data("{}".utf8)) == nil)
+        #expect(GitHubToHomebrew.receiptTap(Data("not json".utf8)) == nil)
+    }
+
+    @Test func mainListMatchesTheAppFileFromHomebrewCaskOnly() {
+        var main = CaskIndex.CaskInfo(token: "spreadpaper", version: "1", homepage: nil, appNames: [])
+        main.apps = ["SpreadPaper.app"]
+        var other = main; other.tap = "someone/tap"
+        #expect(GitHubToHomebrew.mainListMatch([other, main], appFile: "spreadpaper.app") == "spreadpaper")
+        #expect(GitHubToHomebrew.mainListMatch([other], appFile: "SpreadPaper.app") == nil)
+        var pkg = main; pkg.pkg = true
+        #expect(GitHubToHomebrew.mainListMatch([pkg], appFile: "SpreadPaper.app") == nil)
+    }
+}

@@ -428,6 +428,9 @@ private struct InstalledDetail: View {
             if let path = pkg.appPath, let group = controller.duplicateGroup(for: path) {
                 DuplicateActions(group: group, path: path)
             }
+            if pkg.sourceID == "github", let path = pkg.appPath, controller.duplicateGroup(for: path) == nil {
+                GitHubToHomebrewRow(appPath: path, name: pkg.name)
+            }
             if let path = pkg.appPath, controller.duplicateGroup(for: path) == nil,
                let token = controller.state.storeSwitches[path] {
                 SwitchToHomebrewButton(cask: token, appPath: path, name: pkg.name)

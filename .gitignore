@@ -1,0 +1,10 @@
+.build/
+build/
+.DS_Store
+.env
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+HANDOFF.md
+LOCAL-NOTES.md
+private/

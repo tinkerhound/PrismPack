@@ -31,5 +31,9 @@ enum Tools {
 extension UpdateItem {
     /// Which window section shows this item: its source, except that
     /// package-manager formulae go under Tools.
-    var sectionID: String { Tools.formula(of: self) != nil ? "tools" : sourceID }
+    /// Serato's editions are two apps with a section each (beta 5, #14).
+    var sectionID: String {
+        if sourceID == "serato" { return installToken }
+        return Tools.formula(of: self) != nil ? "tools" : sourceID
+    }
 }

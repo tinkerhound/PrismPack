@@ -20,7 +20,7 @@ struct UpdatesPage: View {
 
     /// Section order: the 1.8.0 sources, then what 2.0 adds.
     static let order = ["homebrew", "mas", "macos", "caskOracle", "components", "sparkle", "custom",
-                        "github", "tools", "pip", "npm", "cargo", "gem", "editors"]
+                        "github", "tools", "pip", "npm", "cargo", "gem", "editors", "serato:lite", "serato:pro"]
 
     private var grouped: [(id: String, items: [UpdateItem])] {
         let visible = controller.visibleItems
@@ -36,6 +36,8 @@ struct UpdatesPage: View {
         case "editors": "Editor extensions"
         case "leftover": "Leftover drivers"
         case "hidden": "Hidden"
+        case "serato:lite": "Serato DJ Lite"
+        case "serato:pro": "Serato DJ Pro"
         default: UpdateController.sourceName(sectionID)
         }
     }

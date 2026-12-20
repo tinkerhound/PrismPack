@@ -310,5 +310,12 @@ struct SeratoTests {
     @Test func seratoIsABuiltInSourceWithItsOwnStyle() {
         #expect(UpdateController.allSources.contains { $0.id == "serato" })
         #expect(SourceStyle.forSource("serato").symbol == "headphones")
+        // Two apps, a section and a title each.
+        #expect(UpdatesPage.order.contains("serato:lite") && UpdatesPage.order.contains("serato:pro"))
+        #expect(UpdatesPage.title(of: "serato:lite") == "Serato DJ Lite")
+        #expect(UpdatesPage.title(of: "serato:pro") == "Serato DJ Pro")
+        let row = UpdateItem(sourceID: "serato", name: "Serato DJ Pro", installedVersion: "4.0.5",
+                             latestVersion: "5.2.0", installToken: "serato:pro", scriptedInstall: false)
+        #expect(row.sectionID == "serato:pro")
     }
 }

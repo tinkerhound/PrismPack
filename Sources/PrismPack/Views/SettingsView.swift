@@ -1,5 +1,6 @@
 import SwiftUI
 import ServiceManagement
+import UserNotifications
 
 struct SettingsView: View {
     @EnvironmentObject var controller: UpdateController
@@ -62,7 +63,8 @@ struct SettingsView: View {
         "login": "start at login",
         "quit": "ask before quitting quit command q prompt don't ask again",
         "cleanup": "clean up caches daily homebrew brew npm pip disk space",
-        "background": "check for updates in the background check every interval minutes hours notify",
+        "background": "check for updates in the background check every interval minutes hours notify recent runs history log",
+        "notifications": "notifications alerts banners off allowed test notification system settings",
         "theme": "theme light dark system appearance",
         "dock": "show icon in dock",
         "other": "other sources github releases apps link repository custom json file commands background add a source",
@@ -75,6 +77,7 @@ struct SettingsView: View {
         "Updating": ["concurrency", "password", "auto", "beta"],
         "Homebrew adoption": ["adoptSuggest", "adoptSelf"],
         "Background checking": ["login", "quit", "cleanup", "background"],
+        "Notifications": ["notifications"],
         "Appearance": ["theme", "dock"],
         "Other sources": ["other"],
         "Drivers": ["drivers"],
@@ -340,6 +343,9 @@ struct SettingsView: View {
                 if agentInstalled {
                     BackgroundCheckStatusRow(intervalMinutes: intervalMinutes, agentError: $agentError)
                 }
+                if agentInstalled, !controller.state.backgroundRuns.isEmpty {
+                    BackgroundRunsList(runs: controller.state.backgroundRuns)
+                }
                 if !agentInstalled && agentStalled {
                     Text("The background check is set up but isn't running. Turn it on again to restart it.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -353,6 +359,10 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            }
+
+            if showsSection("Notifications") {
+            Section("Notifications") { NotificationsRow() }
             }
 
             if showsSection("Appearance") {
@@ -459,6 +469,71 @@ private struct BackgroundCheckStatusRow: View {
             }
         }
         .onAppear { last = Store.load().lastBackgroundCheck }
+    }
+}
+
+/// Whether macOS lets PrismPack show notifications, a way to turn them on,
+/// and a test.
+private struct NotificationsRow: View {
+    @State private var status: UNAuthorizationStatus?
+    @State private var sending = false
+
+    private var off: Bool { status.map { !Notifier.isAllowed($0) } ?? false }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                if off {
+                    Label("Notifications are off for \(AppIdentity.name)", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.orange.readable)
+                    Text("You won't hear about new updates or automatic updates. Turn on Allow Notifications for \(AppIdentity.name) in System Settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Label("Notifications: On", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.green.readable)
+                    Text("New updates, automatic updates, and apps Homebrew could update.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if off, let url = Notifier.settingsURL {
+                Button("Open Notification Settings…") { NSWorkspace.shared.open(url) }.glass()
+            }
+            Button(sending ? "Sending…" : "Send Test Notification") {
+                sending = true
+                Task {
+                    await Notifier.sendTest()
+                    status = await Notifier.authorizationStatus()
+                    sending = false
+                }
+            }
+            .glass().disabled(sending)
+        }
+        .task { status = await Notifier.authorizationStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { status = await Notifier.authorizationStatus() }
+        }
+    }
+}
+
+/// The last background-check runs: when, how long, what happened.
+private struct BackgroundRunsList: View {
+    let runs: [BackgroundRun]
+
+    var body: some View {
+        DisclosureGroup("Recent background checks (\(runs.count))") {
+            ForEach(runs) { run in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(run.start.formatted(date: .abbreviated, time: .shortened))
+                    Text(Duration.seconds(max(0, run.end.timeIntervalSince(run.start).rounded()))
+                        .formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated)))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(run.result).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .font(.caption)
+            }
+        }
     }
 }
 

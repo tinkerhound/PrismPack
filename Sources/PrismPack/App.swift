@@ -17,6 +17,7 @@ struct Main {
     /// what automatic updates allow (only while the app isn't running), notify, exit.
     static func backgroundCheck() {
         let semaphore = DispatchSemaphore(value: 0)
+        let started = Date()
         // Tell the menu bar app a check is under way (merge clears it).
         Store.mutate { $0.checkStartedAt = Date() }
         Task {
@@ -28,10 +29,11 @@ struct Main {
             let (items, errors) = await detection
             let kexts = await leftovers
             let scan = await adoption
+            let canNotify = await Notifier.canNotify()
             var fresh: [UpdateItem] = []
             var digest: [AdoptionCandidate] = []
             Store.mutate { s in
-                fresh = UpdateController.merge(items: items, errors: errors, leftovers: kexts, into: &s)
+                fresh = UpdateController.merge(items: items, errors: errors, leftovers: kexts, canNotify: canNotify, into: &s)
                 s.lastBackgroundCheck = Date()
                 if let scan { digest = Adoption.merge(scan, into: &s) }
             }
@@ -42,6 +44,9 @@ struct Main {
             Notifier.notifyNewUpdates(fresh, waiting: after.items.filter { !after.isHidden($0) })
             Notifier.notifyAdoptionDigest(digest)
             await Cleanup.runIfDue()
+            let result = BackgroundRun.summary(found: fresh.count, errors: errors.count,
+                                               updated: auto.updated.count, failed: auto.failed.count)
+            Store.mutate { $0.recordBackgroundRun(BackgroundRun(start: started, end: Date(), result: result)) }
             // Give the notification a moment to post before exiting.
             try? await Task.sleep(for: .seconds(2))
             semaphore.signal()

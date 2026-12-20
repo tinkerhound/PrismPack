@@ -31,6 +31,13 @@ enum LaunchAgentHealth: Equatable {
         return .healthy
     }
 
+    /// No check at all (the app's or the agent's) for more than two
+    /// intervals: the open app runs one itself.
+    static func isOverdue(lastCheck: Date?, intervalMinutes: Int, now: Date = Date()) -> Bool {
+        guard let lastCheck else { return false }
+        return now.timeIntervalSince(lastCheck) > Double(max(5, intervalMinutes) * 60 * 2)
+    }
+
     /// No background check for more than three intervals while the agent is on.
     static func isStale(last: Date?, intervalMinutes: Int, now: Date = Date()) -> Bool {
         guard let last else { return false }

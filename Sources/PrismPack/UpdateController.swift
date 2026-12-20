@@ -214,7 +214,7 @@ final class UpdateController: ObservableObject {
             async let adoption = Adoption.scanIfEnabled()
             async let caskRecords = Duplicates.caskRecords()
             let (items, errors) = await detection
-            apply(items: items, errors: errors, leftovers: await leftovers)
+            apply(items: items, errors: errors, leftovers: await leftovers, canNotify: await Notifier.canNotify())
             if let scan = await adoption {
                 var digest: [AdoptionCandidate] = []
                 state = Store.mutate { digest = Adoption.merge(scan, into: &$0) }
@@ -284,10 +284,10 @@ final class UpdateController: ObservableObject {
         }
     }
 
-    private func apply(items: [UpdateItem], errors: [String: String], leftovers: [KextBundle]) {
+    private func apply(items: [UpdateItem], errors: [String: String], leftovers: [KextBundle], canNotify: Bool) {
         var fresh: [UpdateItem] = []
         state = Store.mutate { s in
-            fresh = Self.merge(items: items, errors: errors, leftovers: leftovers, into: &s)
+            fresh = Self.merge(items: items, errors: errors, leftovers: leftovers, canNotify: canNotify, into: &s)
         }
         Notifier.notifyNewUpdates(fresh, waiting: state.items.filter { !state.isHidden($0) })
         maybeAutoUpdate()
@@ -306,8 +306,12 @@ final class UpdateController: ObservableObject {
 
     /// Fold one check's results into the stored state. Shared with the
     /// headless background check; returns the items not notified about yet.
+    /// Items are marked notified only when `canNotify` (notifications are
+    /// allowed), so turning them on later still announces what's waiting.
     nonisolated static func merge(items: [UpdateItem], errors: [String: String],
-                                  leftovers: [KextBundle], into s: inout Store.State) -> [UpdateItem] {
+                                  leftovers: [KextBundle], canNotify: Bool = true,
+                                  into s: inout Store.State) -> [UpdateItem] {
+        let previous = Set(s.items.map(\.id))
         s.items = items
         s.sourceErrors = errors
         s.leftoverKexts = leftovers
@@ -320,11 +324,14 @@ final class UpdateController: ObservableObject {
         s.notified.formIntersection(ids)
 
         let fresh = items.filter { !s.notified.contains($0.id) && !s.dismissed.contains($0.id) }
-        s.notified.formUnion(fresh.map(\.id))
-        if !fresh.isEmpty {
-            let names = Set(fresh.map { sourceName($0.sourceID) }).sorted().joined(separator: ", ")
+        if canNotify { s.notified.formUnion(fresh.map(\.id)) }
+        // Not marked notified, they'd count as new at every check: log only
+        // what this check added.
+        let logged = canNotify ? fresh : fresh.filter { !previous.contains($0.id) }
+        if !logged.isEmpty {
+            let names = Set(logged.map { sourceName($0.sourceID) }).sorted().joined(separator: ", ")
             s.log(ActivityEntry(kind: .checked,
-                                title: fresh.count == 1 ? "Check found 1 new update" : "Check found \(fresh.count) new updates",
+                                title: logged.count == 1 ? "Check found 1 new update" : "Check found \(logged.count) new updates",
                                 detail: names))
         }
         // Homebrew's same-version false alarms, noted once per app and version.
@@ -1125,6 +1132,17 @@ final class UpdateController: ObservableObject {
         if fresh != state { state = fresh; maybeAutoUpdate() }
         restoreRepairable()
         updateSpinner()
+        catchUpIfOverdue()
+    }
+
+    /// Background checks are on but the last check is over two intervals
+    /// old (the agent was held up, or the Mac slept through it): the open app
+    /// runs one itself. Runs on the reload timer, on wake and on activation.
+    private func catchUpIfOverdue() {
+        guard !isChecking, !backgroundCheckRunning, LaunchAgent.hasPlist,
+              LaunchAgentHealth.isOverdue(lastCheck: state.lastCheck, intervalMinutes: Prefs.checkIntervalMinutes)
+        else { return }
+        checkNow()
     }
 
     /// An update that last failed on Homebrew's leftover folder gets its
@@ -1169,35 +1187,51 @@ final class UpdateController: ObservableObject {
     }
 
     /// Why this update won't install on its own (for its card), or nil.
+    /// An open app gives `AutoUpdate.openReason`: it waits for a later check.
     func autoBlocker(_ item: UpdateItem) -> String? {
         AutoUpdate.blocker(item, hidden: isIgnored(item), pinned: isPinned(item),
                            needsAdmin: Self.source(for: item.sourceID)?.needsAdmin(item) ?? true,
-                           appOpen: false, rule: autoRule(item))
+                           appOpen: AutoUpdate.isOpen(item), rule: autoRule(item))
     }
+
+    /// The check an automatic run last looked at, so a run happens once per
+    /// check, not on every reload.
+    private var autoLookedAtCheck: Date?
 
     /// After a check lands: queue what automatic updates allow, through the
     /// normal queue. The background agent leaves this to the app while it runs.
     func maybeAutoUpdate() {
-        guard autoPending.isEmpty, !autoStarting, AutoUpdate.isActive, AutoUpdate.isDue() else { return }
+        guard autoPending.isEmpty, !autoStarting, AutoUpdate.isActive,
+              state.lastCheck != autoLookedAtCheck else { return }
+        let due = AutoUpdate.isDue()
+        guard AutoUpdate.shouldLook(due: due, waiting: state.autoWaiting) else { return }
+        autoLookedAtCheck = state.lastCheck
         autoStarting = true
         Task {
             defer { autoStarting = false }
-            if AutoUpdate.unmeteredOnly, await AutoUpdate.onMeteredNetwork() { return }
+            if AutoUpdate.unmeteredOnly, await AutoUpdate.onMeteredNetwork() {
+                state = AutoUpdate.noteHeld(AutoUpdate.heldMetered); return
+            }
             // The agent may be mid-run from before the app opened.
-            guard let lock = AutoUpdate.acquireLock() else { return }
+            guard let lock = AutoUpdate.acquireLock() else {
+                state = AutoUpdate.noteHeld(AutoUpdate.heldLocked); return
+            }
             AutoUpdate.releaseLock(lock)
             await HomebrewSource.lookUpInstallerCasks(state.items.compactMap(HomebrewSource.caskToken(of:)))
-            let items = state.items.filter { item in
-                !isBusy(item) && !AutoUpdate.hasGivenUp(item, activity: state.activity) && AutoUpdate.blocker(
-                    item, hidden: isIgnored(item), pinned: isPinned(item),
-                    needsAdmin: Self.source(for: item.sourceID)?.needsAdmin(item) ?? true,
-                    appOpen: AutoUpdate.isOpen(item), rule: autoRule(item)) == nil
+            let eligible = state.items.filter { item in
+                !isBusy(item) && AutoUpdate.isEligible(item, hidden: isIgnored(item),
+                                                       needsAdmin: Self.source(for: item.sourceID)?.needsAdmin(item) ?? true,
+                                                       activity: state.activity)
             }
-            AutoUpdate.lastRun = Date()
-            guard !items.isEmpty else { return }
-            autoPending = Set(items.map(\.id))
+            let plan = AutoUpdate.plan(eligible: eligible, isOpen: AutoUpdate.isOpen, due: due, waiting: state.autoWaiting)
+            if plan.waiting != state.autoWaiting {
+                state = Store.mutate { $0.autoWaiting = plan.waiting }
+            }
+            if plan.spendSlot { AutoUpdate.lastRun = Date() }
+            guard !plan.run.isEmpty else { return }
+            autoPending = Set(plan.run.map(\.id))
             autoUpdated = []; autoFailed = []
-            items.forEach(update)
+            plan.run.forEach(update)
         }
     }
 

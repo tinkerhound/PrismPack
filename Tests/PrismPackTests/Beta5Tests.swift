@@ -319,3 +319,120 @@ struct SeratoTests {
         #expect(row.sectionID == "serato:pro")
     }
 }
+
+struct AutoUpdateSlotTests {
+    private func item(_ id: String) -> UpdateItem {
+        UpdateItem(sourceID: "homebrew", name: id, installedVersion: "1.0", latestVersion: "1.1",
+                   installToken: "cask:\(id)", appPath: "/Applications/\(id).app")
+    }
+
+    @Test func dueRunSkipsOpenAppsAndSpendsTheSlot() {
+        let a = item("a"), b = item("b")
+        let plan = AutoUpdate.plan(eligible: [a, b], isOpen: { $0.name == "b" }, due: true, waiting: [])
+        #expect(plan.run.map(\.name) == ["a"])
+        #expect(plan.waiting == [b.id])
+        #expect(plan.spendSlot)
+    }
+
+    @Test func nothingTriedKeepsTheSlot() {
+        let plan = AutoUpdate.plan(eligible: [item("a")], isOpen: { _ in true }, due: true, waiting: [])
+        #expect(plan.run.isEmpty)
+        #expect(!plan.spendSlot)
+        #expect(AutoUpdate.plan(eligible: [], isOpen: { _ in false }, due: true, waiting: []).spendSlot == false)
+    }
+
+    @Test func betweenRunsOnlyWaitingAppsAreTried() {
+        let a = item("a"), b = item("b"), c = item("c")
+        // b was open at the last run and is now quit; c is still open.
+        let plan = AutoUpdate.plan(eligible: [a, b, c], isOpen: { $0.name == "c" }, due: false, waiting: [b.id, c.id])
+        #expect(plan.run.map(\.name) == ["b"])
+        #expect(plan.waiting == [c.id])
+        #expect(!plan.spendSlot)
+        #expect(AutoUpdate.shouldLook(due: false, waiting: [c.id]))
+        #expect(!AutoUpdate.shouldLook(due: false, waiting: []))
+    }
+
+    @Test func heldBackNotedOnceADay() {
+        let now = Date()
+        var held = ActivityEntry(kind: .skipped, title: "Automatic updates held back", itemID: AutoUpdate.heldItemID)
+        held.date = now.addingTimeInterval(-3600)
+        #expect(AutoUpdate.shouldNoteHeld(activity: [], now: now))
+        #expect(!AutoUpdate.shouldNoteHeld(activity: [held], now: now))
+        held.date = now.addingTimeInterval(-25 * 3600)
+        #expect(AutoUpdate.shouldNoteHeld(activity: [held], now: now))
+    }
+
+    @Test func openAppIsAWaitNotABlock() {
+        let reason = AutoUpdate.blocker(item("a"), hidden: false, pinned: false, needsAdmin: false,
+                                        appOpen: true, enabled: true)
+        #expect(reason == AutoUpdate.openReason)
+    }
+}
+
+struct BackgroundRunTests {
+    @Test func keepsTheNewestFifty() {
+        var s = Store.State()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        for i in 0..<60 {
+            let start = base.addingTimeInterval(Double(i) * 60)
+            s.recordBackgroundRun(BackgroundRun(start: start, end: start.addingTimeInterval(5), result: "\(i)"))
+        }
+        #expect(s.backgroundRuns.count == 50)
+        #expect(s.backgroundRuns.first?.result == "59")
+        #expect(s.backgroundRuns.last?.result == "10")
+    }
+
+    @Test func summaryInPlainWords() {
+        #expect(BackgroundRun.summary(found: 0, errors: 0, updated: 0, failed: 0) == "No new updates")
+        #expect(BackgroundRun.summary(found: 2, errors: 1, updated: 1, failed: 1)
+                == "2 new updates · 1 updated automatically · 1 couldn't update · 1 source had a problem")
+    }
+
+    @Test func oldStateFilesStillLoadAndNewFieldsRoundTrip() throws {
+        let old = try Store.decode(Data(#"{"notified":["x"]}"#.utf8))
+        #expect(old.backgroundRuns.isEmpty && old.autoWaiting.isEmpty && old.notified == ["x"])
+        var s = Store.State()
+        s.autoWaiting = ["a"]
+        s.recordBackgroundRun(BackgroundRun(start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 9), result: "ok"))
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        let back = try Store.decode(enc.encode(s))
+        #expect(back.autoWaiting == ["a"] && back.backgroundRuns == s.backgroundRuns)
+    }
+
+    @Test func overdueAfterTwoIntervals() {
+        let now = Date()
+        #expect(!LaunchAgentHealth.isOverdue(lastCheck: nil, intervalMinutes: 60, now: now))
+        #expect(!LaunchAgentHealth.isOverdue(lastCheck: now.addingTimeInterval(-119 * 60), intervalMinutes: 60, now: now))
+        #expect(LaunchAgentHealth.isOverdue(lastCheck: now.addingTimeInterval(-121 * 60), intervalMinutes: 60, now: now))
+    }
+}
+
+struct NotificationGateTests {
+    private func item(_ id: String) -> UpdateItem {
+        UpdateItem(sourceID: "homebrew", name: id, installedVersion: "1.0", latestVersion: "1.1", installToken: "cask:\(id)")
+    }
+
+    @Test func onlyAllowedStatusesCount() {
+        #expect(Notifier.isAllowed(.authorized))
+        #expect(Notifier.isAllowed(.provisional))
+        #expect(!Notifier.isAllowed(.denied))
+        #expect(!Notifier.isAllowed(.notDetermined))
+    }
+}
+
+// In the serialized Homebrew-quirk suite: merge drains its shared list.
+extension BrewQuirkTests {
+    @Test func notMarkedNotifiedWhenNotificationsAreOff() {
+        var s = Store.State()
+        let a = UpdateItem(sourceID: "homebrew", name: "a", installedVersion: "1.0", latestVersion: "1.1", installToken: "cask:a")
+        _ = UpdateController.merge(items: [a], errors: [:], leftovers: [], canNotify: false, into: &s)
+        #expect(s.notified.isEmpty)
+        #expect(s.activity.count == 1)
+        // The next check doesn't log it again, and once allowed it's announced.
+        _ = UpdateController.merge(items: [a], errors: [:], leftovers: [], canNotify: false, into: &s)
+        #expect(s.activity.count == 1)
+        let fresh = UpdateController.merge(items: [a], errors: [:], leftovers: [], canNotify: true, into: &s)
+        #expect(fresh.map(\.id) == [a.id])
+        #expect(s.notified == [a.id])
+    }
+}

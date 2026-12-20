@@ -43,7 +43,11 @@ struct Store {
         var adoptedBehind: [String: String] = [:]
         /// App Store apps Homebrew could install instead: app path → cask token.
         var storeSwitches: [String: String] = [:]
-
+        /// The last background-check runs, newest first (at most `maxBackgroundRuns`).
+        var backgroundRuns: [BackgroundRun] = []
+        /// Automatic updates skipped because the app was open: tried again at
+        /// later checks, even before the next scheduled run.
+        var autoWaiting: Set<String> = []
 
         init() {}
 
@@ -76,6 +80,8 @@ struct Store {
             adopted = field(.adopted, [:])
             adoptedBehind = field(.adoptedBehind, [:])
             storeSwitches = field(.storeSwitches, [:])
+            backgroundRuns = field(.backgroundRuns, [Lossy<BackgroundRun>]()).compactMap(\.value)
+            autoWaiting = field(.autoWaiting, [])
         }
 
         /// Candidates not snoozed or turned down, which is what the banner counts.
@@ -96,6 +102,14 @@ struct Store {
 
         mutating func log(_ entry: ActivityEntry) {
             activity.insert(entry, at: 0)
+        }
+
+        static let maxBackgroundRuns = 50
+
+        /// Keeps the newest `maxBackgroundRuns`.
+        mutating func recordBackgroundRun(_ run: BackgroundRun) {
+            backgroundRuns.insert(run, at: 0)
+            if backgroundRuns.count > Self.maxBackgroundRuns { backgroundRuns.removeLast(backgroundRuns.count - Self.maxBackgroundRuns) }
         }
     }
 
@@ -351,6 +365,23 @@ enum Appearance: String, CaseIterable, Identifiable {
 struct Lossy<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+/// One run of the headless background check, for Settings.
+struct BackgroundRun: Codable, Equatable, Identifiable {
+    var start: Date
+    var end: Date
+    var result: String
+    var id: Date { start }
+
+    /// Plain words for what the run did.
+    static func summary(found: Int, errors: Int, updated: Int, failed: Int) -> String {
+        var parts = [found == 0 ? "No new updates" : found == 1 ? "1 new update" : "\(found) new updates"]
+        if updated > 0 { parts.append("\(updated) updated automatically") }
+        if failed > 0 { parts.append(failed == 1 ? "1 couldn't update" : "\(failed) couldn't update") }
+        if errors > 0 { parts.append(errors == 1 ? "1 source had a problem" : "\(errors) sources had a problem") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 /// One line in the Activity tab.

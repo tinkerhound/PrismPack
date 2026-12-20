@@ -89,8 +89,54 @@ enum AutoUpdate {
         if item.isMajorUpgrade { return "Major upgrade" }
         if VersionParts(item.latestVersion).track > 0 { return "Beta" }
         if needsAdmin { return "Needs your password" }
-        if appOpen { return "Open right now" }
+        if appOpen { return openReason }
         return nil
+    }
+
+    /// The blocker for an app that's open: it waits, and is tried again at
+    /// later checks once it's quit.
+    static let openReason = "Open right now"
+
+    /// Can install automatically, leaving aside whether the app is open.
+    static func isEligible(_ item: UpdateItem, hidden: Bool, needsAdmin: Bool, activity: [ActivityEntry]) -> Bool {
+        !hasGivenUp(item, activity: activity) && blocker(item, hidden: hidden, pinned: isPinned(item),
+                                                       needsAdmin: needsAdmin, appOpen: false,
+                                                       rule: rule(for: item.appKey)) == nil
+    }
+
+    /// What one automatic run does. When due: everything eligible that isn't
+    /// open. When not due: only what waited for its app to be quit. Open apps
+    /// wait for a later check. The scheduled slot is spent only when
+    /// something was actually tried.
+    static func plan(eligible: [UpdateItem], isOpen: (UpdateItem) -> Bool, due: Bool, waiting: Set<String>)
+        -> (run: [UpdateItem], waiting: Set<String>, spendSlot: Bool) {
+        let considered = due ? eligible : eligible.filter { waiting.contains($0.id) }
+        let openIDs = Set(considered.filter(isOpen).map(\.id))
+        let run = considered.filter { !openIDs.contains($0.id) }
+        return (run, openIDs, due && !run.isEmpty)
+    }
+
+    /// A run should look at the updates: one is due, or something is waiting
+    /// for its app to be quit.
+    static func shouldLook(due: Bool, waiting: Set<String>) -> Bool { due || !waiting.isEmpty }
+
+    // MARK: Held-back runs
+
+    static let heldItemID = "auto-held"
+    static let heldMetered = "On a phone hotspot or in Low Data Mode, and automatic updates are set to Wi-Fi or Ethernet only."
+    static let heldLocked = "Another automatic run was still going."
+
+    /// A held-back run is noted in Activity at most once a day.
+    static func shouldNoteHeld(activity: [ActivityEntry], now: Date = Date()) -> Bool {
+        !activity.contains { $0.itemID == heldItemID && now.timeIntervalSince($0.date) < 24 * 3600 }
+    }
+
+    @discardableResult
+    static func noteHeld(_ reason: String) -> Store.State {
+        Store.mutate { s in
+            guard shouldNoteHeld(activity: s.activity) else { return }
+            s.log(ActivityEntry(kind: .skipped, title: "Automatic updates held back", detail: reason, itemID: heldItemID))
+        }
     }
 
     /// Automatic updates give up on an update after this many failures in a
@@ -171,20 +217,24 @@ enum AutoUpdate {
     /// log it. Leaves it to the app when the app is running. Returns the
     /// names updated and those that failed (empty when nothing ran).
     static func runHeadless() async -> (updated: [String], failed: [String]) {
-        guard isActive, !appIsRunning, isDue() else { return ([], []) }
-        if unmeteredOnly, await onMeteredNetwork() { return ([], []) }
-        guard let lock = acquireLock() else { return ([], []) }
+        guard isActive, !appIsRunning else { return ([], []) }
+        let due = isDue()
+        guard shouldLook(due: due, waiting: Store.load().autoWaiting) else { return ([], []) }
+        if unmeteredOnly, await onMeteredNetwork() { noteHeld(heldMetered); return ([], []) }
+        guard let lock = acquireLock() else { noteHeld(heldLocked); return ([], []) }
         defer { releaseLock(lock) }
 
         let state = Store.load()
         await HomebrewSource.lookUpInstallerCasks(state.items.compactMap(HomebrewSource.caskToken(of:)))
-        let items = state.items.filter { item in
-            let source = UpdateController.source(for: item.sourceID)
-            return !hasGivenUp(item, activity: state.activity) && blocker(item, hidden: state.isHidden(item), pinned: isPinned(item),
-                           needsAdmin: source?.needsAdmin(item) ?? true, appOpen: isOpen(item),
-                           rule: rule(for: item.appKey)) == nil
+        let eligible = state.items.filter { item in
+            isEligible(item, hidden: state.isHidden(item),
+                       needsAdmin: UpdateController.source(for: item.sourceID)?.needsAdmin(item) ?? true,
+                       activity: state.activity)
         }
-        lastRun = Date()
+        let decision = plan(eligible: eligible, isOpen: isOpen, due: due, waiting: state.autoWaiting)
+        Store.mutate { $0.autoWaiting = decision.waiting }
+        if decision.spendSlot { lastRun = Date() }
+        let items = decision.run
         var updated: [String] = [], failed: [String] = []
         for item in items {
             guard let source = UpdateController.source(for: item.sourceID) else { continue }

@@ -7,6 +7,44 @@ enum Notifier {
         registerCategories()
     }
 
+    /// Notifications can be shown (allowed in System Settings).
+    static func isAllowed(_ status: UNAuthorizationStatus) -> Bool {
+        switch status {
+        case .authorized, .provisional: true
+        default: false
+        }
+    }
+
+    static func authorizationStatus() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    static func canNotify() async -> Bool { isAllowed(await authorizationStatus()) }
+
+    /// System Settings' Notifications pane, at this app where macOS supports it.
+    static var settingsURL: URL? {
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+            + (Bundle.main.bundleIdentifier.map { "?id=\($0)" } ?? ""))
+    }
+
+    static let testID = "test"
+
+    /// A notification on demand, from Settings. Asks for permission first if
+    /// it was never asked.
+    static func sendTest() async {
+        let center = UNUserNotificationCenter.current()
+        if await authorizationStatus() == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+        }
+        registerCategories()
+        let content = UNMutableNotificationContent()
+        content.title = "Test notification"
+        content.body = "Notifications from \(AppIdentity.name) are working."
+        content.categoryIdentifier = categoryID
+        content.sound = .default
+        try? await center.add(UNNotificationRequest(identifier: testID, content: content, trigger: nil))
+    }
+
     /// Every notification has the same two buttons: open the app, or dismiss
     /// it. Whichever is used, the notification is removed
     /// from Notification Center (see AppDelegate).
@@ -56,7 +94,7 @@ enum Notifier {
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in
             center.removeDeliveredNotifications(withIdentifiers:
-                delivered.map(\.request.identifier).filter { $0 != adoptionID && $0 != autoID })
+                delivered.map(\.request.identifier).filter { $0 != adoptionID && $0 != autoID && $0 != testID })
             guard !newItems.isEmpty else { return }
             center.add(UNNotificationRequest(identifier: updatesID, content: content, trigger: nil))
         }

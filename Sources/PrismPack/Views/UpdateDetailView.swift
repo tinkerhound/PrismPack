@@ -342,7 +342,9 @@ struct AutoUpdateControls: View {
                 }
             }
             if !pinned, let reason = controller.autoBlocker(item) {
-                Text("Won't install automatically: \(reason.prefix(1).lowercased() + reason.dropFirst()).")
+                Text(reason == AutoUpdate.openReason
+                     ? "Waiting to install automatically: \(item.name) is open. It's tried again at the next check after you quit it."
+                     : "Won't install automatically: \(reason.prefix(1).lowercased() + reason.dropFirst()).")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

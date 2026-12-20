@@ -6,6 +6,15 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.4 (30 November 2026)
+### Added
+- A question before an update quits an open app: Quit and Update, or Skip.
+- PrismPack's own updates, and failed ones, in Activity.
+- When the last background check ran, with a Repair button, in Settings.
+### Fixed
+- Background checks no longer stop after PrismPack updates itself.
+- A source that hangs no longer blocks the rest of a check.
+
 ## 1.0.0-beta.3 (26 November 2026)
 ### Added
 - Details for each Activity entry, and Export Activity.

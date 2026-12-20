@@ -18,12 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         StatusItemController.shared.install()
         SetupWindow.showOnceIfNeeded()
         SelfUpdater.start()
+        // After an update the launchd agent can be unable to start; register it again.
+        Task { await LaunchAgent.repairIfStalled() }
         // With the app open the background agent leaves auto-updates to it;
         // the daily cleanup is the same, a little after launch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { Task { await Cleanup.runIfDue() } }
         // After an update relaunch, come back to the window.
         let defaults = UserDefaults.standard
         let reopen = defaults.bool(forKey: SelfUpdater.reopenWindowKey)
+        SelfUpdateLog.runAtLaunch(viaSparkle: reopen)
         defaults.removeObject(forKey: SelfUpdater.reopenWindowKey)
         if reopen {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { UpdatesWindow.shared.show() }

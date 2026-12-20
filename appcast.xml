@@ -6,6 +6,33 @@
         <description>PrismPack updates</description>
         <language>en</language>
         <item>
+            <title>Version 1.0.0-beta.5</title>
+            <pubDate>Sun, 20 Dec 2026 21:46:32 -0000</pubDate>
+            <description><![CDATA[<p><b>PrismPack 1.0.0 beta 5.</b> Finished updates leave the list at once, fewer false updates, and clearer settings.</p>
+<ul>
+<li><b>Finished updates leave the list right away.</b> After an update, PrismPack reads the version on disk before removing the row, and keeps the row if nothing changed. Apps that update themselves leave the list when you open PrismPack. PrismPack's own row goes away once it has updated.</li>
+<li><b>Installer apps Homebrew used to miss.</b> Apps such as Zoom, Nextcloud and Microsoft apps that install with a package and update themselves are now listed when they really are older. They need your password, so they are never updated automatically. (#12)</li>
+<li><b>One row per app.</b> An app Homebrew manages is listed from Homebrew only, so it no longer shows twice with different versions (DisplayLink, #13). Updates that come as an installer package open the download page. SF Symbols shows its own version, and macOS shows build numbers when two versions look the same.</li>
+<li><b>Serato DJ Lite and Pro.</b> They are no longer mixed up or shown as duplicates, and each gets its own update check from Serato's website. The row opens the download page. (#14, #15)</li>
+<li><b>Automatic updates run when they should.</b> An app skipped because it was open is tried again at the next check, and the card says why an update is waiting. (#17)</li>
+<li><b>Background checks you can see.</b> Settings lists the last 50 background checks. If a check is overdue while PrismPack is open, it checks right away. (#16)</li>
+<li><b>Notifications.</b> Settings warns when notifications are off for PrismPack, with buttons to open Notification Settings and send a test notification. (#18)</li>
+<li><b>Full Disk Access on macOS 27.3.</b> The steps match the released macOS 27.3, and the app explains its warning in plain words. Access to the Safari folder alone no longer counts as Full Disk Access. (#21)</li>
+<li><b>From GitHub to Homebrew.</b> When an app you get from GitHub releases is also on Homebrew, or in its maker's own Homebrew list, PrismPack offers to move it, and then removes the GitHub link. (#19)</li>
+<li><b>Microsoft AutoUpdate.</b> If it is installed, Settings shows its setting and offers to set it to Manual, so it doesn't compete with PrismPack.</li>
+<li><b>Sources show their errors.</b> Settings › Sources shows the last error under each source.</li>
+</ul>
+<p>This is a beta. Full details are on the GitHub release page.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.5/PrismPack-1.0.0-beta.5-macos.zip"
+                sparkle:version="5"
+                sparkle:shortVersionString="1.0.0-beta.5"
+                sparkle:edSignature="gVutzyzcks4QiqT0otqFpk8B9/cfyzTEkZrFiw32h9A5V4xuUVYWOUVh0WObQ75AOCuEG0juusttQSnmAKhSDg==" length="5241301"
+                type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 1.0.0-beta.4</title>
             <pubDate>Sun, 20 Dec 2026 18:15:53 -0000</pubDate>
             <description><![CDATA[<h2>PrismPack 1.0.0 beta 4</h2>

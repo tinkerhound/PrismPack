@@ -569,3 +569,35 @@ struct GitHubToHomebrewTests {
         #expect(GitHubToHomebrew.mainListMatch([pkg], appFile: "SpreadPaper.app") == nil)
     }
 }
+
+struct MicrosoftAutoUpdateTests {
+    typealias MAU = MicrosoftAutoUpdate
+
+    @Test func modeFromValue() {
+        #expect(MAU.Mode(value: "Manual") == .manual)
+        #expect(MAU.Mode(value: "AutomaticCheck") == .automaticCheck)
+        #expect(MAU.Mode(value: "AutomaticDownload") == .automaticDownload)
+        #expect(MAU.Mode(value: nil) == .automaticDownload)
+        #expect(MAU.Mode(value: "manual") == .automaticDownload)
+        #expect(MAU.Mode(value: 1) == .automaticDownload)
+    }
+
+    @Test func buttonsFollowTheState() {
+        let unset = MAU.State(value: nil, forced: false)
+        #expect(unset.canSetManual && !unset.canReset)
+        let manual = MAU.State(value: "Manual", forced: false)
+        #expect(!manual.canSetManual && manual.canReset)
+        let check = MAU.State(value: "AutomaticCheck", forced: false)
+        #expect(check.canSetManual && check.canReset)
+        let managed = MAU.State(value: "AutomaticDownload", forced: true)
+        #expect(!managed.canSetManual && !managed.canReset)
+    }
+
+    @Test func readBackDecidesWhetherItTook() {
+        #expect(MAU.took(wanted: .manual, readBack: MAU.State(value: "Manual", forced: false)))
+        #expect(!MAU.took(wanted: .manual, readBack: MAU.State(value: "AutomaticCheck", forced: false)))
+        #expect(!MAU.took(wanted: .automaticDownload, readBack: MAU.State(value: nil, forced: false)))
+        #expect(MAU.took(wanted: nil, readBack: MAU.State(value: nil, forced: false)))
+        #expect(!MAU.took(wanted: nil, readBack: MAU.State(value: "Manual", forced: false)))
+    }
+}

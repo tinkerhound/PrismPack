@@ -57,6 +57,7 @@ struct SettingsView: View {
         "fullDisk": "full disk access privacy data folders trash allow",
         "concurrency": "update at once installs side by side package manager",
         "password": "ask for my password once per batch admin administrator",
+        "microsoft": "microsoft autoupdate mau office word excel outlook powerpoint teams manual automatic updater",
         "auto": "install updates automatically how often wi-fi ethernet hotspot low data never automatic",
         "adoptSuggest": "suggest apps that can move under homebrew adoption adopt",
         "adoptSelf": "include apps that already update themselves",
@@ -74,7 +75,7 @@ struct SettingsView: View {
     private static let sectionRows: [String: [String]] = [
         AppIdentity.name: ["about"],
         "Setup": ["setup", "fullDisk"],
-        "Updating": ["concurrency", "password", "auto", "beta"],
+        "Updating": ["concurrency", "password", "auto", "microsoft", "beta"],
         "Homebrew adoption": ["adoptSuggest", "adoptSelf"],
         "Background checking": ["login", "quit", "cleanup", "background"],
         "Notifications": ["notifications"],
@@ -259,6 +260,9 @@ struct SettingsView: View {
                 }
                 Text("Never automatic: anything that needs your password, apps that are open, macOS, custom sources, betas, major upgrades, and anything hidden or pinned. \"Only on Wi-Fi or Ethernet\" skips a phone hotspot and Low Data Mode. Each app's card can override this.")
                     .font(.caption).foregroundStyle(.secondary)
+                }
+                if shows("Updating", "microsoft"), MicrosoftAutoUpdate.isInstalled {
+                MicrosoftAutoUpdateRow()
                 }
                 if shows("Updating", "beta") {
                 Toggle("Beta versions", isOn: $selfBeta)
@@ -637,5 +641,57 @@ private struct FullDiskAccessRow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             granted = FullDiskAccess.isGranted
         }
+    }
+}
+
+/// Microsoft AutoUpdate also installs updates. Shown only when it is
+/// installed; changed only when the user clicks a button, then read back.
+private struct MicrosoftAutoUpdateRow: View {
+    @State private var state = MicrosoftAutoUpdate.read()
+    @State private var didNotTake = false
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                if state.mode == .manual {
+                    Label("Microsoft AutoUpdate: Manual", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.green.readable)
+                } else {
+                    Label("Microsoft AutoUpdate: \(state.mode.title)", systemImage: "info.circle")
+                }
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(8)
+                if didNotTake {
+                    Text("That didn't take: Microsoft AutoUpdate still reads \"\(state.mode.title)\". You can change it in Microsoft AutoUpdate's own window.")
+                        .font(.caption).foregroundStyle(Color.orange.readable).lineLimit(4)
+                }
+            }
+            Spacer()
+            if state.canReset {
+                Button("Put Back to Default") { apply(nil) }.glass()
+            }
+            if state.canSetManual {
+                Button("Set to Manual") { apply(.manual) }.glassProminent(.blue)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state = MicrosoftAutoUpdate.read()
+        }
+    }
+
+    private var detail: String {
+        if state.forced {
+            return "Set by your organization. \(AppIdentity.name) can't change it."
+        }
+        switch state.mode {
+        case .manual:
+            return "Microsoft AutoUpdate only keeps itself up to date. Updates to your Microsoft apps are left to \(AppIdentity.name)."
+        case .automaticDownload, .automaticCheck:
+            return "Microsoft's own updater also updates Word, Excel, Outlook and other Microsoft apps. If \(AppIdentity.name) updates them too, the two can get in each other's way. Manual is the closest Microsoft allows to off: it still keeps itself up to date."
+        }
+    }
+
+    private func apply(_ mode: MicrosoftAutoUpdate.Mode?) {
+        didNotTake = !MicrosoftAutoUpdate.set(mode)
+        state = MicrosoftAutoUpdate.read()
     }
 }

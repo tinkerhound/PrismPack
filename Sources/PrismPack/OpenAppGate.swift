@@ -15,6 +15,12 @@ enum OpenAppGate {
         return (open, rest)
     }
 
+    /// Open and needs asking. PrismPack's own row is never asked: it is always
+    /// open, and its updater (Sparkle) asks and relaunches by itself.
+    static func isOpenNeedingAsk(_ item: UpdateItem) -> Bool {
+        item.installToken != SparkleSource.selfUpdateToken && AutoUpdate.isOpen(item)
+    }
+
     /// Asked once per open app, so skipping one leaves the others going.
     /// True for Quit and Update, false for Skip.
     @MainActor

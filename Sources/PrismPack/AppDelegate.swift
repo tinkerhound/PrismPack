@@ -27,10 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let defaults = UserDefaults.standard
         let reopen = defaults.bool(forKey: SelfUpdater.reopenWindowKey)
         SelfUpdateLog.runAtLaunch(viaSparkle: reopen)
+        UpdateController.shared.dropFinished()
         defaults.removeObject(forKey: SelfUpdater.reopenWindowKey)
         if reopen {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { UpdatesWindow.shared.show() }
         }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        UpdateController.shared.dropFinished()
     }
 
     /// Another PrismPack with a window app running (the headless background

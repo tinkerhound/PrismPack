@@ -151,8 +151,38 @@ final class UpdateController: ObservableObject {
 
     /// The app's version as found on disk right now.
     nonisolated static func versionOnDisk(_ path: String?) -> String? {
-        guard let path, let info = Bundle(path: path)?.infoDictionary else { return nil }
+        guard let path else { return nil }
+        // Read the file itself: Bundle can hand back a cached, older version.
+        // (iPhone and iPad apps have no Contents folder, so they still use it.)
+        let file = NSDictionary(contentsOf: URL(fileURLWithPath: path).appendingPathComponent("Contents/Info.plist"))
+        guard let info = file as? [String: Any] ?? Bundle(path: path)?.infoDictionary else { return nil }
         return info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String
+    }
+
+    /// Takes updates that are already done off the list: PrismPack's own, and
+    /// apps that updated themselves. Runs at launch and when PrismPack or its
+    /// window comes to the front.
+    func dropFinished() {
+        let running = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        var done: Set<String> = []
+        var entries: [ActivityEntry] = []
+        for item in state.items where installStates[item.id]?.isActive != true {
+            if FinishedUpdates.isOwnFinished(item, running: running) {
+                done.insert(item.id)   // SelfUpdateLog writes the Activity entry.
+            } else if FinishedUpdates.canCompare(item, selfUpdatingCasks: selfUpdatingCasks),
+                      let onDisk = Self.versionOnDisk(item.appPath),
+                      FinishedUpdates.isFinished(item, onDisk: onDisk) {
+                done.insert(item.id)
+                entries.append(FinishedUpdates.entry(for: item, onDisk: onDisk))
+            }
+        }
+        guard !done.isEmpty else { return }
+        state = Store.mutate { s in
+            s.items.removeAll { done.contains($0.id) }
+            for entry in entries where !s.activity.contains(where: { $0.kind == .updated && $0.itemID == entry.itemID }) {
+                s.log(entry)
+            }
+        }
     }
 
     private func log(_ entry: ActivityEntry) {
@@ -653,7 +683,7 @@ final class UpdateController: ObservableObject {
     /// queues that app, Skip leaves only that app out; everything else in the
     /// batch is queued. A skipped update stays listed.
     private func queueConfirmed(_ items: [UpdateItem]) {
-        let split = OpenAppGate.split(items, isOpen: AutoUpdate.isOpen)
+        let split = OpenAppGate.split(items, isOpen: OpenAppGate.isOpenNeedingAsk)
         let agreed = split.open.filter { OpenAppGate.ask($0) }
         (split.rest + agreed).forEach(enqueue)
     }
@@ -932,11 +962,18 @@ final class UpdateController: ObservableObject {
         Task {
             do {
                 try await install.value
-                installStates[item.id] = .done
+                let opensOwnUpdater = item.installToken == SparkleSource.selfUpdateToken
+                if !opensOwnUpdater, !["remove", "adopt", "discover"].contains(item.sourceID) {
+                    try FinishedUpdates.verify(item)
+                }
+                installStates[item.id] = opensOwnUpdater ? nil : .done
                 moveProgress[item.id]?.finished = true
                 let seconds = Int(Date().timeIntervalSince(started).rounded())
                 let tail = (outputTails[item.id] ?? []).joined(separator: "\n")
-                if item.sourceID == "remove" {
+                if opensOwnUpdater {
+                    // Only the updater's window opened. The row leaves, and
+                    // Activity says so, once the new version has started.
+                } else if item.sourceID == "remove" {
                     finishRemoval(item, seconds: seconds)
                 } else if item.sourceID == "adopt" {
                     finishAdoption(item, seconds: seconds)

@@ -84,6 +84,8 @@ enum AutoUpdate {
         if rule == .never { return "Set to never update automatically" }
         if !enabled && rule != .always { return "Automatic updates are off" }
         if !item.scriptedInstall || excludedSources.contains(item.sourceID) { return "Only updated by hand" }
+        // PrismPack's own row only opens its updater, which needs a click.
+        if item.installToken == SparkleSource.selfUpdateToken { return "Only updated by hand" }
         if item.isMajorUpgrade { return "Major upgrade" }
         if VersionParts(item.latestVersion).track > 0 { return "Beta" }
         if needsAdmin { return "Needs your password" }
@@ -191,6 +193,7 @@ enum AutoUpdate {
                 try await Shell.$noPasswordPrompt.withValue(true) {
                     try await source.install(item) { _ in }
                 }
+                try FinishedUpdates.verify(item)
                 updated.append(item.name)
                 Store.mutate {
                     $0.items.removeAll { $0.id == item.id }

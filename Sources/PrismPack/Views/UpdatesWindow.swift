@@ -139,6 +139,7 @@ final class UpdatesWindow {
 
     func show(page: Page? = nil) {
         if let page { UpdateController.shared.page = page }
+        UpdateController.shared.dropFinished()
         NSApp.activate(ignoringOtherApps: true)
         if window == nil {
             // A native split view, so the system's sidebar toggle and the

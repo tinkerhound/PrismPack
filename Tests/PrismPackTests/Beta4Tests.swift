@@ -64,4 +64,11 @@ struct OpenAppGateTests {
         #expect(split.open.map(\.name) == ["Claude", "Zen"])
         #expect(Set(split.rest.map(\.name)) == ["wget", "Manual"])
     }
+
+    @Test func ownUpdateRowIsNeverAsked() {
+        let own = UpdateItem(sourceID: "sparkle", name: "PrismPack", installedVersion: "1", latestVersion: "2",
+                             installToken: SparkleSource.selfUpdateToken, scriptedInstall: true,
+                             appPath: Bundle.main.bundlePath)
+        #expect(!OpenAppGate.isOpenNeedingAsk(own))
+    }
 }

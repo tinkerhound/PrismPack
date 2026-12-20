@@ -18,6 +18,8 @@ APP="build/$APP_NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/$EXE_NAME"
+# Drop debug symbols: they hold the build folder path, which must not ship.
+strip -S -x "$APP/Contents/MacOS/$EXE_NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIconDark.png "$APP/Contents/Resources/AppIconDark.png"
 # The terms travel with the app: PrismPack's own, and Sparkle's.

@@ -12,19 +12,22 @@ enum FullDiskAccess {
     /// Whether this running copy has Full Disk Access. macOS has no API for
     /// it; the system privacy database opens only with it, so open it and
     /// close it at once, reading nothing. A new grant shows after a relaunch.
+    /// The Safari folder is not checked: access to that folder alone (Files &
+    /// Folders) is not Full Disk Access.
     static var isGranted: Bool {
         let fd = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
-        if fd >= 0 { Darwin.close(fd); return true }
-        // A second guarded place, in case macOS 27.3 changes the first: the
-        // user's Safari folder opens only with Full Disk Access (when it
-        // exists; a missing folder says nothing).
-        if let dir = opendir(NSHomeDirectory() + "/Library/Safari") { closedir(dir); return true }
-        return false
+        if fd >= 0 { Darwin.close(fd) }
+        return isFullAccess(privacyDatabaseOpens: fd >= 0, safariFolderOpens: false)
+    }
+
+    /// The rule, apart from the file checks so it can be tested: only the
+    /// privacy database opening counts. A readable Safari folder never does.
+    static func isFullAccess(privacyDatabaseOpens: Bool, safariFolderOpens: Bool) -> Bool {
+        privacyDatabaseOpens
     }
 
     /// macOS 27.3 reworked the privacy lists (Files & Folders, Full Disk
-    /// Access, System & App Protection Override). It is still in beta, so
-    /// this wording may change until 27.3 ships.
+    /// Access, System & App Protection Override).
     static var isMacOS27_3OrLater: Bool {
         ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
     }
@@ -41,20 +44,21 @@ enum FullDiskAccess {
     /// How to allow it, for the macOS in use.
     static var allowSteps: String {
         isMacOS27_3OrLater
-            ? "Click Allow\u{2026}, then in Full Disk Access click +, choose \(AppIdentity.name) and choose Bypass System Protections."
+            ? "Click Allow\u{2026}, then in Full Disk Access click +, choose \(AppIdentity.name), choose Bypass System Protections and confirm."
             : "Click Allow\u{2026}, then drag the \(AppIdentity.name) icon from the small window into the Full Disk Access list and switch it on."
     }
 
-    static let betaNote = "macOS 27.3's Full Disk Access is still in beta and may change before it is released."
+    /// Shown on macOS 27.3 and later, where Apple's confirmation is strongly worded.
+    static var warningNote: String {
+        "macOS 27.3 warns that the app can read, change, delete and export all your data, view hidden and recently deleted photos, and browse as you on websites. That describes what Full Disk Access allows in general, not something macOS found in \(AppIdentity.name). \(AppIdentity.name) uses it only to move leftover folders to the Trash. The photos and browsing items come with the access and can't be left out."
+    }
 
-    /// Opens System Settings on the page with the list. The address macOS 13
-    /// and later use first, the older one (macOS 12) if that fails.
+    /// Opens System Settings on the page with the list. Untested on 27.3. The
+    /// old `com.apple.preference.security` address is gone: Apple's 27.3
+    /// release notes say it is no longer supported.
     static func openSystemSettingsPage() {
-        let current = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!
-        let older = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-        NSWorkspace.shared.open(current, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if error != nil { NSWorkspace.shared.open(older) }
-        }
+        let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!
+        NSWorkspace.shared.open(url)
     }
 
     static func openSettings() {
@@ -107,8 +111,9 @@ private struct FullDiskAccessHelper: View {
                 if new27 {
                     step(1, "Click Open System Settings. It goes to Privacy & Security.")
                     step(2, "Click Full Disk Access, click +, and choose \(AppIdentity.name). Show in Finder finds it for you.")
-                    step(3, "Choose Bypass System Protections, then confirm with your password.")
-                    step(4, "If macOS says Quit Now, click it, then click the prism in the menu bar to open \(AppIdentity.name) again.")
+                    step(3, "Click Bypass System Protections, read the warning, then click Turn On Full Disk Access.")
+                    step(4, "Enter your password and click Modify Settings.")
+                    step(5, "Quit \(AppIdentity.name) and open it again (or click Quit Now if macOS offers it), then click the prism in the menu bar.")
                 } else {
                     step(1, "Open System Settings. It goes straight to Privacy & Security, Full Disk Access. (In Settings' own search it is listed as \"Allow applications to access all user files\".)")
                     step(2, "Drag the icon above into the list, or click + and choose \(AppIdentity.name), and make sure its switch is on.")
@@ -116,7 +121,7 @@ private struct FullDiskAccessHelper: View {
                 }
             }
             if new27 {
-                Text(FullDiskAccess.betaNote).font(.caption).foregroundStyle(.secondary)
+                Text(FullDiskAccess.warningNote).font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -136,7 +141,7 @@ private struct FullDiskAccessHelper: View {
     @ViewBuilder private var icon: some View {
         let image = Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path)).resizable().frame(width: 80, height: 80)
         if new27 {
-            // macOS 27.3 reportedly no longer takes a dragged icon: only +.
+            // macOS 27.3 no longer takes a dragged icon: only +.
             image
         } else {
             // A plain file URL. `NSItemProvider(contentsOf:)` offered a file

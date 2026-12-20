@@ -108,7 +108,7 @@ private struct SetupView: View {
                     Text(FullDiskAccess.allowSteps).font(.caption).foregroundStyle(.secondary).wraps()
                 }
                 if FullDiskAccess.isMacOS27_3OrLater {
-                    Text(FullDiskAccess.betaNote).font(.caption).foregroundStyle(.secondary).wraps()
+                    Text(FullDiskAccess.warningNote).font(.caption).foregroundStyle(.secondary).wraps()
                 }
             }
             Spacer(minLength: 12)

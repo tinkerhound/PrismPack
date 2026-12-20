@@ -436,3 +436,16 @@ extension BrewQuirkTests {
         #expect(s.notified == [a.id])
     }
 }
+
+@Suite struct FullDiskAccessRuleTests {
+    @Test func safariFolderAloneIsNotFullDiskAccess() {
+        #expect(!FullDiskAccess.isFullAccess(privacyDatabaseOpens: false, safariFolderOpens: true))
+        #expect(!FullDiskAccess.isFullAccess(privacyDatabaseOpens: false, safariFolderOpens: false))
+        #expect(FullDiskAccess.isFullAccess(privacyDatabaseOpens: true, safariFolderOpens: false))
+    }
+
+    @Test func noBetaWording() {
+        #expect(!FullDiskAccess.warningNote.localizedCaseInsensitiveContains("beta"))
+        #expect(FullDiskAccess.warningNote.contains("Read") == false)
+    }
+}

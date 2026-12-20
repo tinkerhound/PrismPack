@@ -626,7 +626,7 @@ private struct FullDiskAccessRow: View {
                      : "\(FullDiskAccess.purpose) \(FullDiskAccess.allowSteps)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(12)
                 if FullDiskAccess.isMacOS27_3OrLater {
-                    Text(FullDiskAccess.betaNote).font(.caption).foregroundStyle(.secondary)
+                    Text(FullDiskAccess.warningNote).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()

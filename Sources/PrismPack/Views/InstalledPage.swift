@@ -18,6 +18,10 @@ struct InstalledPage: View {
             + (controller.duplicates.isEmpty ? [] : [("duplicates", "Duplicates")])
     }
 
+    /// The saved choice, or All when that choice is gone (Duplicates hides
+    /// once there are none; beta 5 left the page blank, 21 Dec 2026).
+    private var activeShow: String { shows.contains { $0.value == show } ? show : "all" }
+
     /// Every installation type present, for the Source menu.
     private var sources: [(value: String, title: String)] {
         let present = Set(controller.installed.map(\.sourceID))
@@ -49,7 +53,7 @@ struct InstalledPage: View {
             if !filter.isEmpty, !pkg.name.localizedCaseInsensitiveContains(filter) { return false }
             if !source.isEmpty, pkg.sourceID != source { return false }
             let item = update(for: pkg)
-            switch show {
+            switch activeShow {
             case "updates": return item.map { !controller.isIgnored($0) } ?? false
             case "ignored": return item.map(controller.isIgnored) ?? false
             case "duplicates": return pkg.appPath.map { controller.duplicateGroup(for: $0) != nil } ?? false
@@ -80,7 +84,7 @@ struct InstalledPage: View {
             PageControls {
                 GlassSearchField(prompt: "Filter installed apps and packages", text: $filter)
                 HStack(spacing: 8) {
-                    GlassSegmented(selection: $show, options: shows)
+                    GlassSegmented(selection: Binding(get: { activeShow }, set: { show = $0 }), options: shows)
                     SortMenu(selection: $source, options: sources, help: "Show one installation type")
                     Spacer(minLength: 8)
                     if metrics.measuring { ProgressView().controlSize(.small).help("Reading sizes and dates") }

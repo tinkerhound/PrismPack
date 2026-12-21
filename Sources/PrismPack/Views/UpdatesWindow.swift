@@ -236,6 +236,7 @@ final class UpdatesWindow {
 /// see `UpdatesWindow`).
 struct MainView: View {
     @EnvironmentObject var controller: UpdateController
+    @AppStorage(Welcome.pendingKey) private var showWelcome = false
     @ObservedObject private var discover = DiscoverModel.shared
 
     /// What's on screen: the page, and for Discover which of its parts, so
@@ -273,6 +274,9 @@ struct MainView: View {
         }
         .sheet(isPresented: $controller.showingAdoptionReview) {
             AdoptionReviewSheet().environmentObject(controller)
+        }
+        .sheet(isPresented: $showWelcome) {
+            RenameWelcome { showWelcome = false }
         }
     }
 }

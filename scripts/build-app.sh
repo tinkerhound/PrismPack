@@ -22,6 +22,7 @@ cp "$BIN" "$APP/Contents/MacOS/$EXE_NAME"
 strip -S -x "$APP/Contents/MacOS/$EXE_NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIconDark.png "$APP/Contents/Resources/AppIconDark.png"
+cp Resources/LegacyIcon.png "$APP/Contents/Resources/LegacyIcon.png"
 # The terms travel with the app: PrismPack's own, and Sparkle's.
 cp LICENSE NOTICE.md "$APP/Contents/Resources/"
 cp .build/checkouts/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LICENSE.txt"

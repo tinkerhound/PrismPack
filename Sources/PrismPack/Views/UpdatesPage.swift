@@ -18,14 +18,23 @@ struct UpdatesPage: View {
         withAnimation(Self.roll) { collapsedRaw = set.sorted().joined(separator: ",") }
     }
 
-    /// Section order: the 1.8.0 sources, then what 2.0 adds.
-    static let order = ["homebrew", "mas", "macos", "caskOracle", "components", "sparkle", "custom",
-                        "github", "tools", "pip", "npm", "cargo", "gem", "editors", "serato:lite", "serato:pro"]
+    /// Every source in display order, for menus that list sources one by one
+    /// (the Installed page's Source filter).
+    static let sourceOrder = ["homebrew", "mas", "macos", "caskOracle", "components", "sparkle", "custom",
+                              "github", "tools", "pip", "npm", "cargo", "gem", "editors", "serato:lite", "serato:pro"]
+
+    /// Sources too small for a section of their own share "Other"; each row
+    /// keeps its own source icon and colour.
+    static let otherSections: Set<String> = ["custom", "github", "serato:lite", "serato:pro"]
+
+    /// Section order on this page: Other sits where Custom and GitHub were.
+    static let order = ["homebrew", "mas", "macos", "caskOracle", "components", "sparkle", "other",
+                        "tools", "pip", "npm", "cargo", "gem", "editors"]
 
     private var grouped: [(id: String, items: [UpdateItem])] {
         let visible = controller.visibleItems
         return Self.order.compactMap { id in
-            let items = visible.filter { $0.sectionID == id }
+            let items = visible.filter { $0.pageSection == id }
             return items.isEmpty ? nil : (id, items)
         }
     }
@@ -36,6 +45,7 @@ struct UpdatesPage: View {
         case "editors": "Editor extensions"
         case "leftover": "Leftover drivers"
         case "hidden": "Hidden"
+        case "other": "Other"
         case "serato:lite": "Serato DJ Lite"
         case "serato:pro": "Serato DJ Pro"
         default: UpdateController.sourceName(sectionID)
@@ -43,6 +53,7 @@ struct UpdatesPage: View {
     }
 
     @AppStorage("updatesLayout") private var layout = CardLayout.list
+    @AppStorage(Welcome.pendingKey) private var showWelcome = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -88,6 +99,7 @@ struct UpdatesPage: View {
                         Spacer()
                         LayoutSwitch(layout: $layout)
                     }
+                    if Welcome.showsBanner { renameBanner }
                     AdoptionBanner()
                     DuplicatesNote()
                 }
@@ -240,6 +252,28 @@ struct UpdatesPage: View {
                 }
             }
         }
+    }
+
+    /// Replays the "UpdateScout is now PrismPack" pop-up.
+    private var renameBanner: some View {
+        Button {
+            showWelcome = true
+        } label: {
+            // A rainbow strip, the same shape as the orange updates strip on
+            // Installed and Discover.
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                Text("UpdateScout is now \(AppIdentity.name)")
+                Text("·").foregroundStyle(.secondary)
+                Text("See what's new").foregroundStyle(Color.accentColor)
+                Spacer(minLength: 0)
+            }
+            .font(.callout)
+            .strip(LinearGradient(colors: PrismBlur.spectrum.map { $0.opacity(0.22) },
+                                  startPoint: .leading, endPoint: .trailing))
+        }
+        .buttonStyle(.plain)
+        .help("Why the new name")
     }
 
     @ViewBuilder

@@ -14,19 +14,18 @@ struct InstalledPage: View {
     @AppStorage("installedLayout") private var layout = CardLayout.cards
 
     private var shows: [(value: String, label: String)] {
-        [("all", "All"), ("updates", "Updates"), ("ignored", "Hidden")]
-            + (controller.duplicates.isEmpty ? [] : [("duplicates", "Duplicates")])
+        [("all", "All"), ("updates", "Updates"), ("ignored", "Hidden"), ("duplicates", "Duplicates")]
     }
 
-    /// The saved choice, or All when that choice is gone (Duplicates hides
-    /// once there are none; beta 5 left the page blank, 21 Dec 2026).
+    /// The saved choice, or All when an unknown value was saved (beta 5
+    /// hid Duplicates when there were none and left the page blank).
     private var activeShow: String { shows.contains { $0.value == show } ? show : "all" }
 
     /// Every installation type present, for the Source menu.
     private var sources: [(value: String, title: String)] {
         let present = Set(controller.installed.map(\.sourceID))
         return [("", "All sources")]
-            + UpdatesPage.order.filter(present.contains).map { ($0, UpdatesPage.title(of: $0)) }
+            + UpdatesPage.sourceOrder.filter(present.contains).map { ($0, UpdatesPage.title(of: $0)) }
             + (present.contains("unmanaged") ? [("unmanaged", "Not managed")] : [])
     }
 
@@ -120,7 +119,8 @@ struct InstalledPage: View {
     @ViewBuilder
     private func items(_ list: [InstalledPackage]) -> some View {
         if list.isEmpty {
-            Text("Nothing matches.").font(.callout).foregroundStyle(.secondary)
+            Text(activeShow == "duplicates" && controller.duplicates.isEmpty ? "No duplicates found." : "Nothing matches.")
+                .font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if layout == .cards {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {

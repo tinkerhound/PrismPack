@@ -1094,7 +1094,7 @@ final class UpdateController: ObservableObject {
     /// Queue every installable update in one window section.
     func updateAll(sectionID: String) {
         queueAll(visibleItems.filter {
-            $0.sectionID == sectionID && $0.scriptedInstall && !isPinned($0) && !isBusy($0)
+            $0.pageSection == sectionID && $0.scriptedInstall && !isPinned($0) && !isBusy($0)
         })
     }
 

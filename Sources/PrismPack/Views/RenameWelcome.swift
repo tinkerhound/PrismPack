@@ -1,0 +1,293 @@
+import SwiftUI
+
+/// When the "UpdateScout is now PrismPack" pop-up shows: once for everyone,
+/// on the first launch of 1.0, and whenever the Updates page banner is
+/// clicked. Only this app's own defaults are used.
+enum Welcome {
+    /// Set after the first launch of 1.0 has queued the pop-up.
+    static let shownKey = "welcomeShown1_0"
+    /// True while the pop-up should be on screen; the main window shows it
+    /// until it's closed.
+    static let pendingKey = "showWelcome"
+    /// The banner on the Updates page that replays the pop-up.
+    static let showsBanner = true
+
+    /// Queue the pop-up once. Returns true when it was queued now.
+    @discardableResult
+    static func prepare(defaults: UserDefaults = .standard) -> Bool {
+        guard !defaults.bool(forKey: shownKey) else { return false }
+        defaults.set(true, forKey: shownKey)
+        defaults.set(true, forKey: pendingKey)
+        return true
+    }
+}
+
+/// "UpdateScout is now PrismPack": shown once on the first launch of 1.0,
+/// and again from the banner on the Updates page. A white beam travels in
+/// from the edge and hits the old icon, which explodes into a ball of white
+/// light; the ball clears to reveal the new icon, and the prism splits the
+/// light into the icon's six colours, shining down behind the name as it
+/// changes. The rays then breathe gently. Reduce Motion shows the end state.
+/// Nothing is carried over from UpdateScout: this only explains the name.
+struct RenameWelcome: View {
+    let dismiss: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @State private var beam = false
+    @State private var hit = false
+    @State private var ball = false
+    @State private var ballGone = false
+    @State private var morphed = false
+    @State private var spread = false
+    /// The shock ring has reached the old name and knocked it out.
+    @State private var struck = false
+    @State private var renamed = false
+    @State private var settled = false
+    @State private var breathe = false
+
+    private static let legacyIcon: NSImage? = Bundle.main.image(forResource: "LegacyIcon")
+    private static let iconSize: CGFloat = 92
+    /// Where the icon's centre sits in the stage; the beam ends and the rays
+    /// start here.
+    private static let iconCentre: CGFloat = 58
+    private static let rayLength: CGFloat = 200
+    /// Long enough to start at the pop-up's left edge (the icon sits 250 pt in).
+    private static let beamLength: CGFloat = 262
+    private static let beamAngle: Double = 12
+
+    var body: some View {
+        VStack(spacing: 10) {
+            // Top-aligned: the rays reach past the stage and must not move it.
+            stage.frame(width: 440, height: 190, alignment: .top)
+            VStack(spacing: 14) {
+                // The story and the changelog scroll together, so the sheet
+                // fits any window and Continue stays in view.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        story
+                        changelog
+                    }
+                    .padding(14)
+                }
+                .frame(height: 270)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+                Button(action: dismiss) {
+                    Text("Continue").frame(minWidth: 120)
+                }
+                .prismProminent()
+                .keyboardShortcut(.defaultAction)
+            }
+            .opacity(settled ? 1 : 0)
+            .offset(y: settled ? 0 : 8)
+        }
+        .padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 20)
+        .frame(width: 500)
+        .task { await play() }
+    }
+
+    /// Why the name changed.
+    private var story: some View {
+        let name = AppIdentity.name
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("UpdateScout is now \(name)").font(.headline)
+            Text("\(name) started out as UpdateScout, an app that only found updates. Version 1.0 is much more: alongside updates, \(name) helps you find and install new apps, and look after the software you already have.")
+            Text("With that much scope, the name UpdateScout no longer fit. A prism takes a single beam of white light and reveals every colour inside it. \(name) does the same for your Mac: one window that shows all your software, the files deleted apps leave behind, and a place to discover new software, each in its own colour.")
+            Text("\(name) is a new app: UpdateScout's settings don't carry over.").foregroundStyle(.primary)
+        }
+        .font(.callout).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What's new in 1.0, kept in step with the README and CHANGELOG.
+    static let changes: [(symbol: String, title: String, detail: String)] = [
+        ("macwindow", "One window", "Updates, Installed, Orphaned App Files, Discover, Activity and Settings in one window, as cards or a list, in a Light, Dark or System theme."),
+        ("triangle", "A menu bar prism", "Click the prism to open the window; right-click it for Check Now, Settings and Quit. Closing the window frees most of the memory it was using."),
+        ("square.stack.3d.up.fill", "Every kind of update", "Homebrew, the Mac App Store, Sparkle apps, macOS, Python, npm, Rust, Ruby gems, editor extensions, GitHub releases, Serato and your own sources, each in its own colour."),
+        ("arrow.down.circle", "Faster, clearer updates", "Updates run side by side with their own progress, release notes and Cancel, and one password covers a whole batch. It's never saved."),
+        ("magnifyingglass", "Discover", "Find and install apps, tools, fonts and extensions from Homebrew, npm, PyPI, crates.io, RubyGems and the editor stores."),
+        ("checkmark.circle", "Installed and Duplicates", "Everything on your Mac in one list, with where it came from and whether it's up to date. Two copies of one app are compared side by side."),
+        ("trash", "Uninstall and clean-up", "Remove an app the right way for wherever it came from, with the files it left behind. Everything goes to the Trash, and you see the list first."),
+        ("slider.horizontal.3", "You decide what updates", "Stable or Beta for each app, automatic updates only if you turn them on, and ways to hide a version, an app or its major upgrades."),
+        ("clock.arrow.circlepath", "Activity", "A history of checks, updates, installs and removals, with search, filters and a log for anything that failed."),
+    ]
+
+    private var changelog: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What's new in 1.0").font(.headline)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Self.changes, id: \.title) { change in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: change.symbol)
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(change.title).font(.callout.weight(.semibold))
+                            Text(change.detail).font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The beam comes in from the left edge, the icon in the middle, and the
+    /// spectrum shines down beneath it, behind the name.
+    private var stage: some View {
+        ZStack(alignment: .top) {
+            rays
+            // Incoming white light, bright at its head. The HStack's centre is
+            // where the beam ends, so rotating it keeps that end on the icon,
+            // and growing from the leading edge makes the head travel inward.
+            HStack(spacing: 0) {
+                Capsule()
+                    .fill(LinearGradient(colors: [.white.opacity(0.15), .white],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: Self.beamLength, height: 6)
+                    .shadow(color: glow, radius: 8)
+                    // White on the light sheet barely shows: a soft dark edge
+                    // gives it a shape. Dark mode doesn't need it.
+                    .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.28), radius: 2.5, y: 1)
+                    .scaleEffect(x: beam ? 1 : 0, anchor: .leading)
+                Color.clear.frame(width: Self.beamLength, height: 6)
+            }
+            .rotationEffect(.degrees(Self.beamAngle))
+            .opacity(ballGone ? 0.3 : (beam ? 1 : 0))
+            .offset(y: Self.iconCentre - 3)
+            icons.offset(y: Self.iconCentre - Self.iconSize / 2)
+            // The explosion: a ball of white light that covers the swap, and a
+            // shock ring, both clearing outward.
+            Circle()
+                .fill(RadialGradient(colors: [.white, .white, .white.opacity(0)], center: .center,
+                                     startRadius: 0, endRadius: 75))
+                .frame(width: 150, height: 150)
+                .shadow(color: glow, radius: 20)
+                .scaleEffect(ballGone ? 3 : (ball ? 1.3 : 0.05))
+                .opacity(ballGone ? 0 : (ball ? 1 : 0))
+                .offset(y: Self.iconCentre - 75)
+            Circle()
+                .stroke(.white, lineWidth: 3)
+                .frame(width: 120, height: 120)
+                .shadow(color: glow, radius: 6)
+                .scaleEffect(ballGone ? 3.4 : (ball ? 0.9 : 0.2))
+                .opacity(ballGone ? 0 : (ball ? 0.9 : 0))
+                .offset(y: Self.iconCentre - 60)
+            ZStack {
+                // The white shock ring knocks the old name out as it passes;
+                // the rainbow then reveals the new one top to bottom, in step
+                // with the rays.
+                Text("UpdateScout")
+                    .brightness(struck ? 0.6 : 0)
+                    .blur(radius: struck ? 10 : 0)
+                    .scaleEffect(struck ? 1.12 : 1)
+                    .opacity(struck ? 0 : 1)
+                Text(AppIdentity.name)
+                    .mask(alignment: .top) {
+                        VStack(spacing: 0) {
+                            Rectangle().frame(height: 60)
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 24)
+                        }
+                        .offset(y: renamed ? 0 : -84)
+                    }
+                    .opacity(renamed ? 1 : 0).blur(radius: renamed ? 0 : 4)
+            }
+            .font(.largeTitle.weight(.bold))
+            .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+            .offset(y: 134)
+        }
+    }
+
+    /// White light needs a halo to show on the light pop-up; in dark mode it
+    /// glows white.
+    private var glow: Color {
+        scheme == .dark ? .white : Color(.displayP3, red: 0.62, green: 0.66, blue: 0.86).opacity(0.7)
+    }
+
+    private var icons: some View {
+        ZStack {
+            if let legacy = Self.legacyIcon {
+                Image(nsImage: legacy)
+                    .resizable().interpolation(.high)
+                    .frame(width: Self.iconSize, height: Self.iconSize)
+                    .opacity(morphed ? 0 : 1)
+                    .scaleEffect(hit ? 1.1 : 1)
+            }
+            AppLogo(size: Self.iconSize)
+                .opacity(morphed || Self.legacyIcon == nil ? 1 : 0)
+                .scaleEffect(ballGone ? 1 : 1.2)
+                .shadow(color: .white.opacity(settled ? 0.5 : 0), radius: 12)
+        }
+    }
+
+    /// Six wedges of colour fanning downward from the icon. Each sits in a
+    /// VStack whose centre is the wedge's tip, so rotating it pivots there.
+    private var rays: some View {
+        ZStack {
+            ForEach(Array(PrismBlur.spectrum.enumerated()), id: \.offset) { index, color in
+                VStack(spacing: 0) {
+                    Color.clear.frame(width: 60, height: Self.rayLength)
+                    RayWedge()
+                        .fill(LinearGradient(colors: [color.opacity(0.95), color.opacity(0)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: 60, height: Self.rayLength)
+                        .blur(radius: 5)
+                        .scaleEffect(y: spread ? 1 : 0, anchor: .top)
+                }
+                .rotationEffect(.degrees(spread ? Double(index) * 11 - 27.5 : 0))
+            }
+        }
+        .opacity(spread ? (breathe ? 0.85 : (settled ? 0.6 : 1)) : 0)
+        .offset(y: Self.iconCentre - Self.rayLength)
+    }
+
+    private func play() async {
+        guard !reduceMotion else {
+            beam = true; morphed = true; ballGone = true; struck = true; spread = true; renamed = true; settled = true
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(450))
+        // The beam travels in, speeding up toward the icon.
+        withAnimation(.easeIn(duration: 1.2)) { beam = true }
+        try? await Task.sleep(for: .milliseconds(1200))
+        // Impact: the old icon jolts and explodes into white light.
+        withAnimation(.spring(duration: 0.25, bounce: 0.5)) { hit = true }
+        withAnimation(.easeOut(duration: 0.35)) { ball = true }
+        try? await Task.sleep(for: .milliseconds(400))
+        // Swap the icons while the ball covers them.
+        var swap = Transaction(); swap.disablesAnimations = true
+        withTransaction(swap) { morphed = true }
+        try? await Task.sleep(for: .milliseconds(350))
+        // The ball clears outward, revealing the new icon.
+        withAnimation(.easeOut(duration: 1.0)) { ballGone = true }
+        // The ring reaches the old name about 150 ms in and knocks it out.
+        try? await Task.sleep(for: .milliseconds(150))
+        withAnimation(.easeOut(duration: 0.3)) { struck = true }
+        try? await Task.sleep(for: .milliseconds(300))
+        // The prism splits the light into colour.
+        withAnimation(.spring(duration: 1.8, bounce: 0.15)) { spread = true }
+        // The rays reach the name line about a quarter second in.
+        try? await Task.sleep(for: .milliseconds(250))
+        withAnimation(.easeOut(duration: 0.7)) { renamed = true }
+        try? await Task.sleep(for: .milliseconds(1350))
+        withAnimation(.easeOut(duration: 0.8)) { settled = true }
+        try? await Task.sleep(for: .milliseconds(800))
+        withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { breathe = true }
+    }
+}
+
+/// A narrow tip at the top widening toward the bottom: one ray of colour.
+private struct RayWedge: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX - 2, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX + 2, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}

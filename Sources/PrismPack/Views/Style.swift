@@ -29,6 +29,7 @@ struct SourceStyle {
         case "serato:lite": SourceStyle(symbol: "headphones",          color: Theme.seratoGreen)
         case "leftover":   SourceStyle(symbol: "trash.slash.fill",     color: Theme.leftoverPink)
         case "hidden":     SourceStyle(symbol: "eye",                  color: Theme.navy)
+        case "other":      SourceStyle(symbol: "square.grid.2x2.fill", color: .gray)
         default:           SourceStyle(symbol: "arrow.down.circle.fill", color: .accentColor)
         }
     }

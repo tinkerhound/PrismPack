@@ -36,4 +36,10 @@ extension UpdateItem {
         if sourceID == "serato" { return installToken }
         return Tools.formula(of: self) != nil ? "tools" : sourceID
     }
+
+    /// The Updates page section this row sits in: GitHub releases, Custom
+    /// and Serato share "Other"; everything else is its own section.
+    var pageSection: String {
+        UpdatesPage.otherSections.contains(sectionID) ? "other" : sectionID
+    }
 }

@@ -23,13 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // With the app open the background agent leaves auto-updates to it;
         // the daily cleanup is the same, a little after launch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { Task { await Cleanup.runIfDue() } }
-        // After an update relaunch, come back to the window.
+        // After an update relaunch, come back to the window; the welcome
+        // pop-up lives in the main window, so open it for that too.
         let defaults = UserDefaults.standard
+        Welcome.prepare(defaults: defaults)
         let reopen = defaults.bool(forKey: SelfUpdater.reopenWindowKey)
         SelfUpdateLog.runAtLaunch(viaSparkle: reopen)
         UpdateController.shared.dropFinished()
         defaults.removeObject(forKey: SelfUpdater.reopenWindowKey)
-        if reopen {
+        if reopen || defaults.bool(forKey: Welcome.pendingKey) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { UpdatesWindow.shared.show() }
         }
     }

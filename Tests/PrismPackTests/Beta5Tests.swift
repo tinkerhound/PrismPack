@@ -310,13 +310,54 @@ struct SeratoTests {
     @Test func seratoIsABuiltInSourceWithItsOwnStyle() {
         #expect(UpdateController.allSources.contains { $0.id == "serato" })
         #expect(SourceStyle.forSource("serato").symbol == "headphones")
-        // Two apps, a section and a title each.
-        #expect(UpdatesPage.order.contains("serato:lite") && UpdatesPage.order.contains("serato:pro"))
+        // Two apps, a title and a colour each, listed under Other.
         #expect(UpdatesPage.title(of: "serato:lite") == "Serato DJ Lite")
         #expect(UpdatesPage.title(of: "serato:pro") == "Serato DJ Pro")
+        #expect(SourceStyle.forSource("serato:lite").color == Theme.seratoGreen)
+        #expect(SourceStyle.forSource("serato:pro").color == Theme.seratoBlue)
         let row = UpdateItem(sourceID: "serato", name: "Serato DJ Pro", installedVersion: "4.0.5",
                              latestVersion: "5.2.0", installToken: "serato:pro", scriptedInstall: false)
         #expect(row.sectionID == "serato:pro")
+        #expect(row.pageSection == "other")
+    }
+}
+
+/// GitHub releases, Custom and Serato share one "Other" section on Updates.
+struct OtherSectionTests {
+    private func item(_ source: String, token: String = "x") -> UpdateItem {
+        UpdateItem(sourceID: source, name: "App", installedVersion: "1.0", latestVersion: "1.1",
+                   installToken: token)
+    }
+
+    @Test func smallSourcesShareOtherWhereCustomAndGitHubWere() {
+        #expect(item("github").pageSection == "other")
+        #expect(item("custom").pageSection == "other")
+        #expect(item("serato", token: "serato:lite").pageSection == "other")
+        #expect(item("homebrew", token: "cask:app").pageSection == "homebrew")
+        #expect(item("sparkle").pageSection == "sparkle")
+        // Rows keep their own source for icon and colour.
+        #expect(item("github").sectionID == "github")
+        let order = UpdatesPage.order
+        #expect(order.firstIndex(of: "other") == order.firstIndex(of: "sparkle").map { $0 + 1 })
+        for id in UpdatesPage.otherSections { #expect(!order.contains(id)) }
+        #expect(UpdatesPage.title(of: "other") == "Other")
+        // The Installed page's Source menu still lists them one by one.
+        for id in UpdatesPage.otherSections { #expect(UpdatesPage.sourceOrder.contains(id)) }
+    }
+}
+
+/// The "UpdateScout is now PrismPack" pop-up shows once per Mac.
+struct WelcomeTests {
+    @Test func welcomeQueuesOnceOnly() throws {
+        let suite = "prismpack.tests.welcome.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(Welcome.prepare(defaults: defaults))
+        #expect(defaults.bool(forKey: Welcome.pendingKey))
+        defaults.set(false, forKey: Welcome.pendingKey)
+        #expect(!Welcome.prepare(defaults: defaults))
+        #expect(!defaults.bool(forKey: Welcome.pendingKey))
+        #expect(!RenameWelcome.changes.isEmpty)
     }
 }
 

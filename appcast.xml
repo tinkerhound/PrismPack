@@ -6,6 +6,26 @@
         <description>PrismPack updates</description>
         <language>en</language>
         <item>
+            <title>Version 1.0.0-beta.6</title>
+            <pubDate>Mon, 21 Dec 2026 21:07:09 -0000</pubDate>
+            <description><![CDATA[<p><b>PrismPack 1.0.0 beta 6.</b> A welcome for 1.0, a tidier Updates page, and fixes for beta 5.</p>
+<ul>
+<li><b>Installed shows your apps again.</b> If the Installed page was set to show only duplicates, beta 5 showed nothing once there were none. Duplicates is now always in the Show switch and says "No duplicates found." when there are none.</li>
+<li><b>An Other section.</b> GitHub releases, Custom entries and Serato now share one section on the Updates page. Each row keeps its own icon and colour.</li>
+<li><b>Welcome to PrismPack 1.0.</b> A one-time welcome explains that PrismPack started out as UpdateScout and lists what's new in 1.0. A banner on the Updates page shows it again. On a first launch it waits until Setup is closed.</li>
+<li><b>Small fixes.</b> The notifications row in Settings no longer shows "On" for a moment before macOS answers, and the Full Disk Access helper fits its longer steps.</li>
+</ul>
+<p>This is a beta. Full details are on the GitHub release page.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.6/PrismPack-1.0.0-beta.6-macos.zip"
+                sparkle:version="6"
+                sparkle:shortVersionString="1.0.0-beta.6"
+                sparkle:edSignature="jn7gfsr96ug5QKW2MOnyG5T2a4rLqjE7jZ0LUT0zxsyd70S257W8GZ3GahbQLjs5NCpnyRQwBugoRzb9t9qwCQ==" length="5434104"
+                type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 1.0.0-beta.5</title>
             <pubDate>Sun, 20 Dec 2026 21:46:32 -0000</pubDate>
             <description><![CDATA[<p><b>PrismPack 1.0.0 beta 5.</b> Finished updates leave the list at once, fewer false updates, and clearer settings.</p>

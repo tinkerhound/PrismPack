@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // menu bar prism or a second window.
         if Self.handOverToRunningCopy() { return }
         StatusItemController.shared.install()
-        SetupWindow.showOnceIfNeeded()
+        let setupFirst = SetupWindow.showOnceIfNeeded()
         SelfUpdater.start()
         // After an update the launchd agent can be unable to start; register it again.
         Task { await LaunchAgent.repairIfStalled() }
@@ -26,7 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // After an update relaunch, come back to the window; the welcome
         // pop-up lives in the main window, so open it for that too.
         let defaults = UserDefaults.standard
-        Welcome.prepare(defaults: defaults)
+        if setupFirst {
+            // A first launch opens Setup: the welcome waits until it's closed,
+            // so the two never show at once.
+            SetupWindow.whenClosed {
+                if Welcome.prepare(defaults: .standard) { UpdatesWindow.shared.show() }
+            }
+        } else {
+            Welcome.prepare(defaults: defaults)
+        }
         let reopen = defaults.bool(forKey: SelfUpdater.reopenWindowKey)
         SelfUpdateLog.runAtLaunch(viaSparkle: reopen)
         UpdateController.shared.dropFinished()

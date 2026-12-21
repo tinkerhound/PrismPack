@@ -1,6 +1,18 @@
 import Foundation
 import UserNotifications
 
+/// What the Settings row shows: nothing definite until macOS answers, so
+/// the row never flashes On or Off while the status is being read.
+enum NotificationDisplay: Equatable {
+    case checking, on, off
+
+    init(_ status: UNAuthorizationStatus?) {
+        guard let status else { self = .checking; return }
+        // notDetermined (never asked) counts as off, as before.
+        self = Notifier.isAllowed(status) ? .on : .off
+    }
+}
+
 enum Notifier {
     static func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { _, _ in }

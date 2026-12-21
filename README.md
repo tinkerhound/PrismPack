@@ -78,11 +78,12 @@ access while they run.
 
 **To allow it on macOS 27.3 or later:**
 1. Open **System Settings → Privacy & Security → Full Disk Access**.
-2. Click **+** and choose PrismPack.
+2. Click **+** and choose PrismPack. **Show in Finder** in PrismPack's helper window finds it for you.
 3. Click **Bypass System Protections**. That is Apple's name for giving full access.
-4. Confirm the three items above, then click **Turn On Full Disk Access**.
+4. Read the warning (the three items above), then click **Turn On Full Disk Access**.
 5. Enter your password and click **Modify Settings**.
-6. Quit PrismPack and open it again.
+6. Quit PrismPack and open it again (or click **Quit Now** if macOS offers it), then click the
+   prism in the menu bar.
 
 macOS also offers **Choose Folders**, which allows only the folders you pick. That hasn't been
 tested with PrismPack yet.
@@ -95,8 +96,8 @@ Override**, for apps that control other apps. PrismPack doesn't need it, so don'
 On macOS 15 to 27.2, switch PrismPack on in the Full Disk Access list instead. Apple explains
 both permissions in [this support article](https://support.apple.com/149699).
 
-> The steps inside PrismPack 1.0.0-beta.4 and earlier were written for a test version of 27.3.
-> Follow the ones above until beta 5.
+PrismPack shows these same steps in its helper window: in Settings, click **Allow…** next to
+Full Disk Access.
 
 ## Update sources
 

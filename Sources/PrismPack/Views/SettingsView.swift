@@ -482,12 +482,23 @@ private struct NotificationsRow: View {
     @State private var status: UNAuthorizationStatus?
     @State private var sending = false
 
-    private var off: Bool { status.map { !Notifier.isAllowed($0) } ?? false }
+    private var display: NotificationDisplay { NotificationDisplay(status) }
+    private var off: Bool { display == .off }
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                if off {
+                if display == .checking {
+                    // Same two lines as the other states, so the row doesn't jump.
+                    Label {
+                        Text("Notifications")
+                    } icon: {
+                        ProgressView().controlSize(.small)
+                    }
+                    .foregroundStyle(.secondary)
+                    Text("Asking macOS…")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if off {
                     Label("Notifications are off for \(AppIdentity.name)", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color.orange.readable)
                     Text("You won't hear about new updates or automatic updates. Turn on Allow Notifications for \(AppIdentity.name) in System Settings.")

@@ -78,14 +78,29 @@ enum FullDiskAccess {
         p.level = .floating
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
-        p.contentViewController = NSHostingController(rootView: FullDiskAccessHelper { close() })
+        let host = NSHostingController(rootView: FullDiskAccessHelper { close() })
+        // The panel follows its content's height (five steps and the 27.3
+        // note were clipped at a fixed 360).
+        host.sizingOptions = [.preferredContentSize]
+        p.contentViewController = host
         // On the display of the window the user clicked from (it opened on the
         // main display even when that was somewhere else, 25 Nov 2026).
-        if let screen = (NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame {
-            p.setFrameOrigin(NSPoint(x: screen.maxX - 360, y: screen.maxY - 420))
+        let screen = (NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame
+        let height = panelHeight(fitting: host.view.fittingSize.height,
+                                 available: (screen?.height ?? 800) - 40)
+        p.setContentSize(NSSize(width: 340, height: height))
+        if let screen {
+            // Top-left, so a taller panel grows downwards and stays on screen.
+            p.setFrameTopLeftPoint(NSPoint(x: screen.maxX - 360, y: screen.maxY - 20))
         }
         panel = p
         p.orderFrontRegardless()
+    }
+
+    /// The helper panel's height: what its content needs, at least the old
+    /// 360, at most what fits on the screen.
+    static func panelHeight(fitting: CGFloat, available: CGFloat) -> CGFloat {
+        min(max(360, fitting.rounded(.up)), max(360, available))
     }
 
     static func close() {

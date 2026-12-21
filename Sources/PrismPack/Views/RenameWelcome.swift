@@ -93,7 +93,6 @@ struct RenameWelcome: View {
             Text("UpdateScout is now \(name)").font(.headline)
             Text("\(name) started out as UpdateScout, an app that only found updates. Version 1.0 is much more: alongside updates, \(name) helps you find and install new apps, and look after the software you already have.")
             Text("With that much scope, the name UpdateScout no longer fit. A prism takes a single beam of white light and reveals every colour inside it. \(name) does the same for your Mac: one window that shows all your software, the files deleted apps leave behind, and a place to discover new software, each in its own colour.")
-            Text("\(name) is a new app: UpdateScout's settings don't carry over.").foregroundStyle(.primary)
         }
         .font(.callout).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)

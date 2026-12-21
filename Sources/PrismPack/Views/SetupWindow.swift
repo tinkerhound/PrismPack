@@ -10,10 +10,23 @@ enum SetupWindow {
     static let shownKey = "didShowSetupWindow"
     private static var window: NSWindow?
 
-    static func showOnceIfNeeded() {
-        guard !UserDefaults.standard.bool(forKey: shownKey) else { return }
+    /// Run once Setup is closed (Done or the close button), so nothing else
+    /// (the welcome pop-up) opens on top of it.
+    private static var afterClose: [() -> Void] = []
+    private static var closeObserver: NSObjectProtocol?
+
+    /// Opens Setup on a first launch. Returns true when it will open.
+    @discardableResult
+    static func showOnceIfNeeded() -> Bool {
+        guard !UserDefaults.standard.bool(forKey: shownKey) else { return false }
         UserDefaults.standard.set(true, forKey: shownKey)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { show() }
+        return true
+    }
+
+    /// Runs `action` after Setup next closes.
+    static func whenClosed(_ action: @escaping () -> Void) {
+        afterClose.append(action)
     }
 
     static func show() {
@@ -26,12 +39,26 @@ enum SetupWindow {
         w.isReleasedWhenClosed = false
         w.center()
         window = w
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: w, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { didClose() }
+        }
         w.makeKeyAndOrderFront(nil)
     }
 
     static func close() {
         window?.close()
+    }
+
+    private static func didClose() {
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
         window = nil
+        let actions = afterClose
+        afterClose = []
+        // Let the window finish closing first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { actions.forEach { $0() } }
     }
 }
 

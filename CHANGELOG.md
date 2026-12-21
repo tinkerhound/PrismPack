@@ -6,6 +6,15 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.6 (21 December 2026)
+### Added
+- A one-time welcome to PrismPack 1.0 (it started out as UpdateScout), with a banner on the Updates page.
+- An Other section on the Updates page for GitHub releases, Custom and Serato.
+### Fixed
+- Installed was blank when its Show switch was set to Duplicates and there were none.
+- The notifications row no longer shows "On" before macOS answers.
+- The Full Disk Access helper fits its steps; the welcome waits until Setup is closed.
+
 ## 1.0.0-beta.5 (20 December 2026)
 ### Added
 - Installer apps that update themselves (Zoom, Nextcloud, Microsoft apps) when they are really older (#12).

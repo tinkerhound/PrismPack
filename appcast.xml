@@ -6,6 +6,25 @@
         <description>PrismPack updates</description>
         <language>en</language>
         <item>
+            <title>Version 1.0.0-beta.8</title>
+            <pubDate>Mon, 28 Dec 2026 03:58:27 -0000</pubDate>
+            <description><![CDATA[<p><b>PrismPack 1.0.0 beta 8.</b> A fix for long lists of orphaned items, and a clearer setup on Intel Macs.</p>
+<ul>
+<li><b>The Move to Trash pop-up fits the screen.</b> Ticking many orphaned items made a pop-up so tall that its buttons were out of reach. Lists over 15 items now scroll.</li>
+<li><b>Intel Macs without Homebrew.</b> Setup says Homebrew isn't available instead of asking for it, the "Homebrew is not installed" banner is gone, and Discover no longer offers installs that need it.</li>
+<li><b>App Store updates without Homebrew.</b> On those Macs, Setup links to the Intel installer for <code>mas</code>. PrismPack also finds <code>mas</code> when MacPorts installed it, and Settings notices a new tool when you come back to the app.</li>
+</ul>
+<p>The Intel changes haven't been confirmed on a real Intel Mac yet, so reports are welcome.</p>
+<p>This is a beta. Full details are on the GitHub release page.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.8/PrismPack-1.0.0-beta.8-macos.zip"
+                sparkle:version="8"
+                sparkle:shortVersionString="1.0.0-beta.8"
+                sparkle:edSignature="big6EG1EoIMjZLQDK9EO1+T9fOVqEeFTRbb2F4skXk6CX8OJAiBroPZKEkD+Mjcv2bgMSItKIEjxVB3n8AOKBA==" length="7627455"
+                type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 1.0.0-beta.7</title>
             <pubDate>Mon, 28 Dec 2026 02:08:45 -0000</pubDate>
             <description><![CDATA[<p><b>PrismPack 1.0.0 beta 7.</b> PrismPack now comes as one app for both Apple silicon and Intel Macs, on macOS 14 or later.</p>

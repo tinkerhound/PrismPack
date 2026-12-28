@@ -119,7 +119,7 @@ enum Adoption {
         // 6. Cask health (deprecated, disabled and `latest` never reach here).
         guard cask.tap == nil || cask.tap == "homebrew/cask" else { return nil }
         // Can it run here at all?
-        if cask.intelOnly { return nil }
+        if cask.intelOnly, Processor.current == .appleSilicon { return nil }
         if let min = cask.minimumMacOS, isNewerVersion(min, than: macOS) { return nil }
         // 7. Another updater: only when the user asked for those.
         let updater = app.updater ?? (cask.autoUpdates ? "its own updater" : nil)

@@ -19,8 +19,7 @@ lines = [
 if channel:
     lines.append(f"            <sparkle:channel>{channel}</sparkle:channel>")
 lines += [
-    "            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>",
-    "            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>",
+    "            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>",
     f'            <enclosure url="{url}"',
     f'                sparkle:version="{build}"',
     f'                sparkle:shortVersionString="{version}"',

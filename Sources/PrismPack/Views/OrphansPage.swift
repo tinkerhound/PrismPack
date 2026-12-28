@@ -83,7 +83,7 @@ struct OrphansPage: View {
                 // on Updates.
                 Button { if !scanning && !moving { Task { await scan() } } } label: {
                     Label(scanning ? "Scanning…" : "Rescan", systemImage: "arrow.clockwise")
-                        .symbolEffect(.rotate, options: .repeat(.continuous), isActive: scanning)
+                        .spinning(scanning)
                 }
                 .help(scanning ? "Scanning…" : "Scan again")
             }

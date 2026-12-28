@@ -24,7 +24,7 @@ enum CaskIndex {
         var url: String?
         /// `depends_on macos: >= …`, when set.
         var minimumMacOS: String?
-        /// `depends_on arch: intel` (can't run natively here).
+        /// `depends_on arch: intel` (not native on Apple silicon).
         var intelOnly = false
         /// The tap it comes from (adoption only trusts homebrew/cask).
         var tap: String?
@@ -77,14 +77,35 @@ enum CaskIndex {
         }
     }
 
-    private static func parse(_ data: Data) throws -> [CaskInfo] {
+    /// Homebrew's list describes the newest Apple silicon Mac; `variations`
+    /// holds what differs elsewhere, under names like "sonoma" (Intel) and
+    /// "arm64_sonoma". This Mac's name, or nil for a macOS not known here.
+    static func variationKey(macOS major: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                             on processor: Processor = .current) -> String? {
+        let names = [14: "sonoma", 15: "sequoia", 26: "tahoe", 27: "golden_gate"]
+        return names[major].map { processor == .appleSilicon ? "arm64_\($0)" : $0 }
+    }
+
+    /// `depends_on arch: arm64`: an Intel Mac can't open it.
+    private static func needsAppleSilicon(_ obj: [String: Any]) -> Bool {
+        let arch = (obj["depends_on"] as? [String: Any])?["arch"] as? [[String: Any]] ?? []
+        return !arch.isEmpty && arch.allSatisfy { $0["type"] as? String == "arm" }
+    }
+
+    static func parse(_ data: Data, variation: String? = variationKey(),
+                      on processor: Processor = .current) throws -> [CaskInfo] {
         // The cask JSON's `artifacts` array is heterogeneous, so parse leniently.
         guard let array = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw PrismPackError.parseFailure("cask index JSON")
         }
         var casks: [CaskInfo] = []
         casks.reserveCapacity(array.count)
-        for obj in array {
+        for var obj in array {
+            // A null in a variation means "not here": no version, no cask.
+            if let variation, let changes = (obj["variations"] as? [String: Any])?[variation] as? [String: Any] {
+                obj.merge(changes) { _, new in new }
+            }
+            if processor == .intel, needsAppleSilicon(obj) { continue }
             guard let token = obj["token"] as? String,
                   let version = obj["version"] as? String,
                   version != "latest",                       // unversioned casks can't be compared

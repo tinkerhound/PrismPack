@@ -7,19 +7,30 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG=release
-swift build -c "$CONFIG"
+MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" Resources/Info.plist)
+
+# One app for both processors: build each half in its own folder, at the same
+# time, and join them further down.
+ARM=(-c "$CONFIG" --triple "arm64-apple-macosx$MIN_MACOS")
+INTEL=(-c "$CONFIG" --triple "x86_64-apple-macosx$MIN_MACOS" --scratch-path .build/intel)
+swift build "${ARM[@]}" &
+ARM_JOB=$!
+swift build "${INTEL[@]}" &
+INTEL_JOB=$!
+FAILED=""
+wait "$ARM_JOB" || FAILED="Apple silicon"
+wait "$INTEL_JOB" || FAILED="${FAILED:+$FAILED and }Intel"
+[[ -z "$FAILED" ]] || { echo "The $FAILED build failed." >&2; exit 1; }
 
 APP_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" Resources/Info.plist)
 EXE_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Resources/Info.plist)
 # SwiftPM names the binary after the target; the bundle keeps CFBundleExecutable.
-BIN=".build/$CONFIG/PrismPack"
+ARM_BIN="$(swift build "${ARM[@]}" --show-bin-path)/PrismPack"
+INTEL_BIN="$(swift build "${INTEL[@]}" --show-bin-path)/PrismPack"
 APP="build/$APP_NAME.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp "$BIN" "$APP/Contents/MacOS/$EXE_NAME"
-# Drop debug symbols: they hold the build folder path, which must not ship.
-strip -S -x "$APP/Contents/MacOS/$EXE_NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIconDark.png "$APP/Contents/Resources/AppIconDark.png"
 cp Resources/LegacyIcon.png "$APP/Contents/Resources/LegacyIcon.png"
@@ -27,14 +38,22 @@ cp Resources/LegacyIcon.png "$APP/Contents/Resources/LegacyIcon.png"
 cp LICENSE NOTICE.md "$APP/Contents/Resources/"
 cp .build/checkouts/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 
-# SwiftPM records the *deployment target* (15.0) as the linked-SDK version in
+# SwiftPM records the *deployment target* as the linked-SDK version in
 # LC_BUILD_VERSION. AppKit uses that field to pick the UI generation, so the
 # app would render in pre-Liquid-Glass compatibility mode (old traffic lights,
 # rounded-rect buttons, .glass styles silently falling back). Stamp the real
 # SDK version so macOS 26+ draws the current design.
 SDK_VERSION=$(xcrun --show-sdk-version)
-vtool -set-build-version macos 15.0 "$SDK_VERSION" -replace \
-      -output "$APP/Contents/MacOS/$EXE_NAME" "$APP/Contents/MacOS/$EXE_NAME"
+HALVES=$(mktemp -d)
+trap 'rm -rf "$HALVES"' EXIT
+for half in "arm64:$ARM_BIN" "x86_64:$INTEL_BIN"; do
+    out="$HALVES/${half%%:*}"
+    cp "${half#*:}" "$out"
+    # Drop debug symbols: they hold the build folder path, which must not ship.
+    strip -S -x "$out"
+    vtool -set-build-version macos "$MIN_MACOS" "$SDK_VERSION" -replace -output "$out" "$out"
+done
+lipo -create "$HALVES/arm64" "$HALVES/x86_64" -output "$APP/Contents/MacOS/$EXE_NAME"
 /usr/libexec/PlistBuddy -c "Add :DTSDKName string macosx$SDK_VERSION" "$APP/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :DTPlatformVersion string $SDK_VERSION" "$APP/Contents/Info.plist" 2>/dev/null || true
 # Compile the Icon Composer source. On macOS 26+ the system renders the
@@ -45,7 +64,7 @@ vtool -set-build-version macos 15.0 "$SDK_VERSION" -replace \
 # working directory, so relative paths may land in another checkout.
 xcrun actool "$PWD/Resources/AppIcon.icon" \
     --compile "$PWD/$APP/Contents/Resources" \
-    --platform macosx --minimum-deployment-target 15.0 \
+    --platform macosx --minimum-deployment-target "$MIN_MACOS" \
     --app-icon AppIcon \
     --output-partial-info-plist "$(mktemp)" \
     --errors --warnings >/dev/null
@@ -71,7 +90,13 @@ else
     codesign --force --sign - "$APP"
 fi
 
-echo "Built $APP"
+# Never hand over half an app.
+for binary in "$APP/Contents/MacOS/$EXE_NAME" "$APP/Contents/Frameworks/Sparkle.framework/Sparkle"; do
+    ARCHS=" $(lipo -archs "$binary") "
+    [[ "$ARCHS" == *" arm64 "* && "$ARCHS" == *" x86_64 "* ]] || { echo "$binary isn't universal:$ARCHS" >&2; exit 1; }
+done
+
+echo "Built $APP (Apple silicon and Intel)"
 
 if [[ "${1:-}" == "--install" ]]; then
     rm -rf "/Applications/$APP_NAME.app"

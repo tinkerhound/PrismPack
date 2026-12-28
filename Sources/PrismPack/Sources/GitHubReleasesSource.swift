@@ -54,7 +54,7 @@ struct GitHubReleasesSource: UpdateSource {
     func needsAdmin(_ item: UpdateItem) -> Bool {
         let releases = [item.installToken, item.installToken + "#beta"].compactMap(GitHubAPI.cachedRelease)
         let release = releases.first { $0.version == item.latestVersion } ?? releases.first
-        return release.flatMap(GitHubAPI.pickAsset)?.kind == .pkg
+        return release.flatMap({ GitHubAPI.pickAsset($0) })?.kind == .pkg
     }
 
     func detect() async throws -> [UpdateItem] {
@@ -145,17 +145,27 @@ enum GitHubAPI {
     }
 
     /// The download for this Mac: a dmg, zip or pkg, preferring names that say
-    /// arm64 or universal, never one that says Intel only.
-    static func pickAsset(_ release: Release) -> Asset? {
-        let usable = release.assets.filter { asset in
+    /// this Mac's processor or universal, never one that only names the other.
+    static func pickAsset(_ release: Release, for processor: Processor = .current) -> Asset? {
+        let arm = ["arm64", "aarch64", "apple-silicon"], intel = ["x86_64", "x64", "intel", "amd64"]
+        let (ours, theirs) = processor == .appleSilicon ? (arm, intel) : (intel, arm)
+        func names(_ asset: Asset, _ words: [String]) -> Bool {
             let lower = asset.name.lowercased()
-            return asset.kind != nil && !["x86_64", "x64", "intel", "amd64", "windows", "linux", ".exe"].contains { lower.contains($0) }
+            return words.contains { lower.contains($0) }
+        }
+        /// "App-win-x64.zip": Windows downloads that don't spell it out.
+        func isWindows(_ asset: Asset) -> Bool {
+            let words = asset.name.lowercased().split { !$0.isLetter && !$0.isNumber }
+            return words.contains { ["win", "win32", "win64"].contains($0) }
+        }
+        let usable = release.assets.filter { asset in
+            asset.kind != nil && !names(asset, ["windows", "linux", ".exe"]) && !isWindows(asset)
+                && (!names(asset, theirs) || names(asset, ours) || names(asset, ["universal"]))
         }
         func score(_ asset: Asset) -> Int {
-            let lower = asset.name.lowercased()
             var score = 0
-            if ["arm64", "aarch64", "apple-silicon", "universal"].contains(where: lower.contains) { score += 10 }
-            if lower.contains("mac") || lower.contains("darwin") || lower.contains("osx") { score += 5 }
+            if names(asset, ours + ["universal"]) { score += 10 }
+            if names(asset, ["mac", "darwin", "osx"]) { score += 5 }
             score += asset.kind == .dmg ? 3 : asset.kind == .zip ? 2 : 1
             return score
         }
@@ -404,6 +414,7 @@ enum GitHubInstaller {
                 throw refused("The downloaded app isn't signed by the same developer as your copy.")
             }
         }
+        try Processor.requireRuns(new)
         progress("§step:swap")
         try await swap(app, with: new, progress: progress)
     }

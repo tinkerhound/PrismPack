@@ -262,12 +262,8 @@ enum AppcastParser {
 
     /// Sparkle defines one requirement today, `arm64` (Apple silicon only).
     /// Unknown tokens are ignored, as Sparkle does.
-    static func meetsHardwareRequirements(_ requirements: [String]) -> Bool {
-        #if arch(arm64)
-        return true
-        #else
-        return !requirements.contains { $0.lowercased() == "arm64" }
-        #endif
+    static func meetsHardwareRequirements(_ requirements: [String], on processor: Processor = .current) -> Bool {
+        processor == .appleSilicon || !requirements.contains { $0.lowercased() == "arm64" }
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {

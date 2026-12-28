@@ -101,7 +101,7 @@ struct InstalledPage: View {
                 // on Updates.
                 Button { controller.loadInstalled() } label: {
                     Label(controller.loadingInstalled ? "Reading…" : "Refresh", systemImage: "arrow.clockwise")
-                        .symbolEffect(.rotate, options: .repeat(.continuous), isActive: controller.loadingInstalled)
+                        .spinning(controller.loadingInstalled)
                 }
                 .help(controller.loadingInstalled ? "Reading what's installed…" : "Read what's installed again")
             }

@@ -98,6 +98,8 @@ enum SparkleInstaller {
                 output: "The update is signed by a different developer (\(newTeam ?? "unsigned") vs \(oldTeam)). Nothing was installed.")
         }
 
+        try Processor.requireRuns(newApp)
+
         // 5. Quit the app if it's running, then swap the bundle.
         let bundleID = try? bundleIdentifier(of: plan.appURL)
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID ?? "")

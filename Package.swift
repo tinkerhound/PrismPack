@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PrismPack",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.8.0"),
     ],

@@ -307,7 +307,7 @@ struct UpdatesToolbar: ToolbarContent {
             // Not disabled while checking: a dimmed button hid the spin.
             Button { if !controller.isChecking { controller.checkNow() } } label: {
                 Label(controller.isSpinning ? "Checking…" : "Check Now", systemImage: "arrow.clockwise")
-                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: controller.isSpinning)
+                    .spinning(controller.isSpinning)
             }
             .help(controller.isChecking ? "Checking…" : "Check every source for updates now")
         }

@@ -195,8 +195,9 @@ enum Marketplace {
 
     /// A stable version for this Mac (no pre-release, right platform) whose
     /// engine range allows the editor.
-    private static func usable(_ version: [String: Any], engine: String?) -> Bool {
-        if let platform = version["targetPlatform"] as? String, platform != "darwin-arm64", platform != "universal" {
+    static func usable(_ version: [String: Any], engine: String?, on processor: Processor = .current) -> Bool {
+        let ours = processor == .appleSilicon ? "darwin-arm64" : "darwin-x64"
+        if let platform = version["targetPlatform"] as? String, platform != ours, platform != "universal" {
             return false
         }
         let props = (version["properties"] as? [[String: Any]]) ?? []

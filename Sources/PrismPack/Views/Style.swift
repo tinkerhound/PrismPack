@@ -35,6 +35,18 @@ struct SourceStyle {
     }
 }
 
+extension View {
+    /// The refresh icon while something loads: it turns on macOS 15 and later,
+    /// and pulses on macOS 14, which has no turning effect.
+    @ViewBuilder func spinning(_ active: Bool) -> some View {
+        if #available(macOS 15.0, *) {
+            symbolEffect(.rotate, options: .repeat(.continuous), isActive: active)
+        } else {
+            symbolEffect(.pulse, options: .repeating, isActive: active)
+        }
+    }
+}
+
 /// Liquid Glass button styles on macOS 26+, with sensible fallbacks below.
 struct GlassProminentButton: ViewModifier {
     let tint: Color

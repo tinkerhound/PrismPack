@@ -6,6 +6,12 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.7 (27 December 2026)
+### Added
+- Intel Macs and macOS 14: PrismPack is now one universal app. Not tested on either yet.
+- Downloads match the Mac's processor: GitHub releases, editor extensions and Homebrew's app list.
+- An update that only runs on Apple silicon is refused on an Intel Mac, and the installed app stays.
+
 ## 1.0.0-beta.6 (21 December 2026)
 ### Added
 - A one-time welcome to PrismPack 1.0 (it started out as UpdateScout), with a banner on the Updates page.

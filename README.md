@@ -37,9 +37,13 @@ macOS may say it can't verify the developer. Open **System Settings → Privacy 
 scroll to the message about PrismPack and choose **Open Anyway**. I may get a developer
 license in the future.
 
-**You need:** macOS 15 or later on a Mac with Apple silicon. Homebrew is expected; `mas` is
+**You need:** macOS 14 or later, on a Mac with Apple silicon or Intel. Homebrew is expected; `mas` is
 optional, for App Store updates. The Liquid Glass look needs macOS 26. PrismPack is developed
-and tested on macOS 27; reports from macOS 15 and 26 are welcome.
+and tested on macOS 27 with Apple silicon; reports from Intel Macs and macOS 14 to 26 are welcome.
+
+**On an Intel Mac or macOS 14:** Homebrew itself no longer supports these. It may still work, but
+some tools build from source or fail, and Homebrew will stop running on Intel Macs in or after
+September 2027 ([Homebrew's support page](https://docs.brew.sh/Support-Tiers)).
 
 PrismPack updates itself after the first install. While you run a beta, it offers you later
 betas and the final release.
@@ -93,7 +97,7 @@ tested with PrismPack yet.
 **Similar name, different permission:** macOS 27.3 also has **System & App Protection
 Override**, for apps that control other apps. PrismPack doesn't need it, so don't add it there.
 
-On macOS 15 to 27.2, switch PrismPack on in the Full Disk Access list instead. Apple explains
+On macOS 14 to 27.2, switch PrismPack on in the Full Disk Access list instead. Apple explains
 both permissions in [this support article](https://support.apple.com/149699).
 
 PrismPack shows these same steps in its helper window: in Settings, click **Allow…** next to

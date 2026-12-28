@@ -202,6 +202,72 @@ enum DiscoverCatalog {
         let homepage: String?
         let deprecated: Bool?
         let disabled: Bool?
+        let depends_on: Needs?
+        let variations: Variations?
+
+        struct Needs: Decodable {
+            struct Arch: Decodable { let type: String }
+            let arch: [Arch]?
+            var appleSiliconOnly: Bool { arch.map { !$0.isEmpty && $0.allSatisfy { $0.type == "arm" } } ?? false }
+        }
+
+        /// What differs on this Mac (see `CaskIndex.variationKey`). Only this
+        /// Mac's entry is read; the rest of the list is skipped.
+        struct Variations: Decodable {
+            struct Key: CodingKey {
+                let stringValue: String
+                var intValue: Int? { nil }
+                init(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+            }
+            struct Change: Decodable {
+                /// Set when the version differs; the inner nil means "not here".
+                let version: String??
+                let deprecated: Bool?
+                let disabled: Bool?
+                let depends_on: Needs?
+
+                enum CodingKeys: String, CodingKey { case version, deprecated, disabled, depends_on }
+                init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    version = c.contains(.version) ? .some(try c.decodeIfPresent(String.self, forKey: .version)) : .none
+                    deprecated = try c.decodeIfPresent(Bool.self, forKey: .deprecated)
+                    disabled = try c.decodeIfPresent(Bool.self, forKey: .disabled)
+                    depends_on = try c.decodeIfPresent(Needs.self, forKey: .depends_on)
+                }
+            }
+            let here: Change?
+
+            init(from decoder: Decoder) throws {
+                let wanted = decoder.userInfo[Self.keyInfo] as? String
+                let c = try decoder.container(keyedBy: Key.self)
+                here = try wanted.flatMap { try c.decodeIfPresent(Change.self, forKey: Key(stringValue: $0)) }
+            }
+            static let keyInfo = CodingUserInfoKey(rawValue: "variation")!
+        }
+    }
+
+    /// Homebrew's app list as it applies to this Mac.
+    private static func compactCasks(_ data: Data, variation: String?, on processor: Processor) throws -> [CompactCask] {
+        let decoder = JSONDecoder()
+        if let variation { decoder.userInfo[CaskJSON.Variations.keyInfo] = variation }
+        return try decoder.decode([CaskJSON].self, from: data).compactMap { c in
+            let here = c.variations?.here
+            guard (here?.deprecated ?? c.deprecated) != true, (here?.disabled ?? c.disabled) != true else { return nil }
+            if processor == .intel, (here?.depends_on ?? c.depends_on)?.appleSiliconOnly == true { return nil }
+            var version = c.version ?? "latest"
+            if let changed = here?.version {
+                guard let changed else { return nil }   // no version for this Mac
+                version = changed
+            }
+            return CompactCask(t: c.token, n: c.name?.first ?? c.token, d: c.desc, v: version, h: c.homepage)
+        }
+    }
+
+    /// For tests: name → version of the apps offered on a given Mac.
+    static func testCasks(_ data: Data, variation: String?, on processor: Processor) throws -> [String: String] {
+        Dictionary(try compactCasks(data, variation: variation, on: processor).map { ($0.t, $0.v) },
+                   uniquingKeysWith: { first, _ in first })
     }
 
     private struct CompactCasks: Codable {
@@ -234,11 +300,7 @@ enum DiscoverCatalog {
             compact = cached.casks
         } else {
             compact = try autoreleasepool {
-                try JSONDecoder().decode([CaskJSON].self, from: data).compactMap { c in
-                    guard c.deprecated != true, c.disabled != true else { return nil }
-                    return CompactCask(t: c.token, n: c.name?.first ?? c.token, d: c.desc,
-                                       v: c.version ?? "latest", h: c.homepage)
-                }
+                try compactCasks(data, variation: CaskIndex.variationKey(), on: .current)
             }
             if let stamp { writeJSON(CompactCasks(stamp: stamp, casks: compact), casksURL) }
         }

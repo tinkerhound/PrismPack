@@ -337,8 +337,7 @@ struct OrphansPage: View {
         let alert = NSAlert()
         alert.icon = AskpassDialog.badgeIcon(symbol: "exclamationmark")
         alert.messageText = "Move \(items.count) item\(items.count == 1 ? "" : "s") to the Trash?"
-        alert.informativeText = names.joined(separator: "\n")
-            + "\n\nYou can put them back from the Trash."
+        alert.setList(names, footer: "You can put them back from the Trash.")
         alert.alertStyle = .warning
         let go = alert.addButton(withTitle: "Move to Trash")
         go.hasDestructiveAction = true

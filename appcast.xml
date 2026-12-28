@@ -12,7 +12,7 @@
 <ul>
 <li><b>Intel Macs and macOS 14.</b> This is new and hasn't been tested on a real Intel Mac or on macOS 14 yet, so reports are very welcome.</li>
 <li><b>Downloads that fit your Mac.</b> GitHub releases, VS Code Marketplace extensions and Homebrew's app list now follow your Mac's processor. On an Intel Mac, an app update that only runs on Apple silicon is refused and your copy stays.</li>
-<li><b>Homebrew's own limits.</b> Homebrew no longer supports Intel Macs or macOS 14. It may still work, but some tools build from source or fail, and it will stop running on Intel Macs in or after September 2027.</li>
+<li><b>Homebrew on Intel Macs.</b> Homebrew's installer no longer works on Intel Macs, so PrismPack can't find or install Homebrew updates there unless Homebrew is already installed. An existing copy may keep working, but Homebrew doesn't support it and plans to stop running on Intel Macs in or after September 2027. PrismPack's other update sources don't need Homebrew.</li>
 </ul>
 <p>This is a beta. Full details are on the GitHub release page.</p>]]></description>
             <sparkle:channel>beta</sparkle:channel>

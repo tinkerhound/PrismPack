@@ -41,9 +41,11 @@ license in the future.
 optional, for App Store updates. The Liquid Glass look needs macOS 26. PrismPack is developed
 and tested on macOS 27 with Apple silicon; reports from Intel Macs and macOS 14 to 26 are welcome.
 
-**On an Intel Mac or macOS 14:** Homebrew itself no longer supports these. It may still work, but
-some tools build from source or fail, and Homebrew will stop running on Intel Macs in or after
-September 2027 ([Homebrew's support page](https://docs.brew.sh/Support-Tiers)).
+**Homebrew on Intel Macs:** Homebrew's installer no longer works on Intel Macs, so PrismPack can't
+find or install Homebrew updates there unless Homebrew is already installed. An existing copy may
+keep working, but Homebrew doesn't support it and plans to stop running on Intel Macs in or after
+September 2027 ([Homebrew's support page](https://docs.brew.sh/Support-Tiers)). PrismPack's other
+update sources don't need Homebrew. macOS 14 isn't supported by Homebrew either, but may work.
 
 PrismPack updates itself after the first install. While you run a beta, it offers you later
 betas and the final release.

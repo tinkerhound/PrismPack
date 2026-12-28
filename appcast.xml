@@ -6,6 +6,24 @@
         <description>PrismPack updates</description>
         <language>en</language>
         <item>
+            <title>Version 1.0.0-beta.7</title>
+            <pubDate>Mon, 28 Dec 2026 02:08:45 -0000</pubDate>
+            <description><![CDATA[<p><b>PrismPack 1.0.0 beta 7.</b> PrismPack now comes as one app for both Apple silicon and Intel Macs, on macOS 14 or later.</p>
+<ul>
+<li><b>Intel Macs and macOS 14.</b> This is new and hasn't been tested on a real Intel Mac or on macOS 14 yet, so reports are very welcome.</li>
+<li><b>Downloads that fit your Mac.</b> GitHub releases, VS Code Marketplace extensions and Homebrew's app list now follow your Mac's processor. On an Intel Mac, an app update that only runs on Apple silicon is refused and your copy stays.</li>
+<li><b>Homebrew's own limits.</b> Homebrew no longer supports Intel Macs or macOS 14. It may still work, but some tools build from source or fail, and it will stop running on Intel Macs in or after September 2027.</li>
+</ul>
+<p>This is a beta. Full details are on the GitHub release page.</p>]]></description>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/tinkerhound/PrismPack/releases/download/v1.0.0-beta.7/PrismPack-1.0.0-beta.7-macos.zip"
+                sparkle:version="7"
+                sparkle:shortVersionString="1.0.0-beta.7"
+                sparkle:edSignature="RKNPmHHg7l24L2tMH56oeqXMPhPh/qMbIFaot9uoGbC/ytl0ItXC2ZwzM+T0Wri3RFHCEprp+FNKWGUq/pqLCw==" length="7618750"
+                type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 1.0.0-beta.6</title>
             <pubDate>Mon, 21 Dec 2026 21:07:09 -0000</pubDate>
             <description><![CDATA[<p><b>PrismPack 1.0.0 beta 6.</b> A welcome for 1.0, a tidier Updates page, and fixes for beta 5.</p>

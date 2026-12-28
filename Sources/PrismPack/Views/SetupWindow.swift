@@ -78,7 +78,7 @@ private struct SetupView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(deps.dependencies.filter { !$0.optional }) { dep in toolRow(dep) }
+                ForEach(deps.dependencies.filter(\.inSetup)) { dep in toolRow(dep) }
                 if let error = deps.installError {
                     Text(error).font(.caption).foregroundStyle(Color.red.readable).lineLimit(3)
                 }
@@ -103,10 +103,12 @@ private struct SetupView: View {
             VStack(alignment: .leading, spacing: 1) {
                 if dep.installed {
                     Label(dep.name, systemImage: "checkmark.circle.fill").foregroundStyle(Color.green.readable)
+                } else if dep.unavailable {
+                    Label("\(dep.name): Not available", systemImage: "minus.circle").foregroundStyle(.secondary)
                 } else {
                     Label(dep.name, systemImage: "exclamationmark.triangle").foregroundStyle(Color.orange.readable)
                 }
-                Text(dep.purpose).font(.caption).foregroundStyle(.secondary)
+                Text(dep.purpose).font(.caption).foregroundStyle(.secondary).wraps()
             }
             Spacer()
             if !dep.installed {

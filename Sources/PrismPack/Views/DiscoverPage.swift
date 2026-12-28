@@ -445,6 +445,15 @@ private struct DiscoverAction: View {
         }
     }
 
+    /// Why it can't be installed on this Mac, if it can't.
+    private func blocked(_ editors: [EditorExtensionsSource.Editor]) -> String? {
+        switch entry.kind {
+        case .ext where editors.isEmpty: "Install VS Code, VSCodium or Cursor first."
+        case .cask, .formula: HomebrewSource.isUnavailable() ? HomebrewSource.unavailableReason : nil
+        default: nil
+        }
+    }
+
     @ViewBuilder
     private func installButton(title: String) -> some View {
         let editors = entry.kind == .ext ? EditorExtensionsSource.editors() : []
@@ -462,8 +471,8 @@ private struct DiscoverAction: View {
                 controller.update(DiscoverInstaller.item(for: entry, editorKey: editors.first?.key))
             }
             .glassProminent(style.color).controlSize(size)
-            .disabled(entry.kind == .ext && editors.isEmpty)
-            .help(entry.kind == .ext && editors.isEmpty ? "Install VS Code, VSCodium or Cursor first." : "")
+            .disabled(blocked(editors) != nil)
+            .help(blocked(editors) ?? "")
         }
     }
 }
@@ -489,14 +498,21 @@ private struct DiscoverCard: View {
         }
     }
 
+    private func needs(_ tool: String, formula: String) -> String {
+        HomebrewSource.isUnavailable() ? "Needs \(tool) first." : "Needs \(tool) first (the \(formula) formula in Homebrew)."
+    }
+
     /// What to know before installing, in plain words.
     private var note: String? {
-        switch entry.kind {
+        if !installed, entry.kind == .cask || entry.kind == .formula, HomebrewSource.isUnavailable() {
+            return "\(HomebrewSource.unavailableReason) Its website may have its own download."
+        }
+        return switch entry.kind {
         case .crate: "cargo builds crates from source, which can take a few minutes."
         case .gem where GemSource.gem == nil: "Needs Ruby from Homebrew first. \(AppIdentity.name) never uses the Ruby built into macOS."
-        case .pypi where Shell.which("pipx") == nil: "Needs pipx first (the pipx formula in Homebrew)."
-        case .npm where Shell.which("npm") == nil: "Needs Node first (the node formula in Homebrew)."
-        case .crate where Shell.which("cargo") == nil: "Needs Rust first (the rust formula in Homebrew)."
+        case .pypi where Shell.which("pipx") == nil: needs("pipx", formula: "pipx")
+        case .npm where Shell.which("npm") == nil: needs("Node", formula: "node")
+        case .crate where Shell.which("cargo") == nil: needs("Rust", formula: "rust")
         case .ext where EditorExtensionsSource.editors().isEmpty: "Needs VS Code, VSCodium or Cursor."
         default: nil
         }

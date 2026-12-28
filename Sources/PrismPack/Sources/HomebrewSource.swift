@@ -65,9 +65,19 @@ struct HomebrewSource: UpdateSource {
 
     static var brewPath: String? { Shell.which("brew") }
 
+    /// Homebrew's installer refuses Intel Macs (December 2026), so without a
+    /// copy already here there's no way to get one. A copy that is here is used.
+    static func isUnavailable(on processor: Processor = .current, brew: String? = brewPath) -> Bool {
+        processor == .intel && brew == nil
+    }
+    static let unavailableReason = "Homebrew can't be installed on Intel Macs anymore."
+    static var missingHint: String { isUnavailable() ? unavailableReason : "Install it from https://brew.sh" }
+
     func detect() async throws -> [UpdateItem] {
+        // Nothing to fix, so not an error at every check: Setup explains it.
+        if Self.isUnavailable() { return [] }
         guard let brew = Self.brewPath else {
-            throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+            throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
         }
         // Refresh brew's own metadata first so "outdated" is against current
         // data. Background checks can run every few minutes, and brew's
@@ -247,7 +257,7 @@ struct HomebrewSource: UpdateSource {
 
     func install(_ item: UpdateItem, progress: @escaping @Sendable (String) -> Void) async throws {
         guard let brew = Self.brewPath else {
-            throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+            throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
         }
         let parts = item.installToken.split(separator: ":", maxSplits: 1).map(String.init)
         let (kind, name) = (parts.first ?? "", parts.last ?? item.name)

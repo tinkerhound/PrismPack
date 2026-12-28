@@ -151,6 +151,7 @@ enum GitHubToHomebrew {
     }
 
     private static func look(for app: GitHubApp) async -> Offer? {
+        if HomebrewSource.isUnavailable() { return nil }
         let appFile = (app.appPath as NSString).lastPathComponent
         if let casks = try? await CaskIndex.load(), let token = mainListMatch(casks, appFile: appFile) {
             return Offer(cask: token)

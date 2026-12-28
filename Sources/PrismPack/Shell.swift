@@ -103,7 +103,6 @@ enum Shell {
         }
     }
 
-    /// Locate a tool in the usual places; nil if not installed.
     /// Per-user tool folders, searched after the system ones: rustup puts
     /// cargo in ~/.cargo/bin, and uv's own installer puts uv in ~/.local/bin.
     static var userToolDirs: [String] {
@@ -111,8 +110,16 @@ enum Shell {
         return ["\(home)/.cargo/bin", "\(home)/.local/bin"]
     }
 
+    /// mas also comes from its own installer and from MacPorts. MacPorts'
+    /// folder is searched for mas only: its npm or cargo aren't ours to run.
+    static func searchDirs(for tool: String) -> [String] {
+        ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] + userToolDirs
+            + (tool == "mas" ? ["/usr/local/opt/mas/bin", "/opt/local/bin"] : [])
+    }
+
+    /// Locate a tool in the usual places; nil if not installed.
     static func which(_ tool: String) -> String? {
-        for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] + userToolDirs {
+        for dir in searchDirs(for: tool) {
             let p = dir + "/" + tool
             if FileManager.default.isExecutableFile(atPath: p) { return p }
         }

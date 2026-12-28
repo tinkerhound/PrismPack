@@ -61,7 +61,7 @@ struct CaskOracleSource: UpdateSource {
 
     func install(_ item: UpdateItem, progress: @escaping @Sendable (String) -> Void) async throws {
         guard let brew = HomebrewSource.brewPath else {
-            throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+            throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
         }
         // Replace, not `--force` (which deleted the old app outright): the
         // old copy waits in the Trash until Homebrew's is checked.

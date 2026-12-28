@@ -19,6 +19,11 @@ final class DependencyManager: ObservableObject {
         var optional = false
         /// The tool whose `--version` names its version.
         var binary: String? = nil
+        /// Can't be installed on this Mac (Homebrew on Intel).
+        var unavailable = false
+
+        /// Listed in Setup: what's needed, and what can't be had, with why.
+        var inSetup: Bool { !optional || unavailable }
     }
 
     @Published var dependencies: [Dependency] = []
@@ -45,7 +50,33 @@ final class DependencyManager: ObservableObject {
     init() { refresh() }
 
     func refresh() {
-        dependencies = [
+        dependencies = Self.adjusted(Self.tools(), homebrewUnavailable: HomebrewSource.isUnavailable())
+    }
+
+    /// On an Intel Mac without Homebrew: say so instead of asking for it,
+    /// send mas to its own installer, and leave out missing tools that only
+    /// Homebrew could install.
+    nonisolated static func adjusted(_ tools: [Dependency], homebrewUnavailable: Bool) -> [Dependency] {
+        guard homebrewUnavailable else { return tools }
+        return tools.compactMap { tool in
+            switch tool.id {
+            case "brew":
+                return Dependency(id: tool.id, name: tool.name,
+                                  purpose: "\(HomebrewSource.unavailableReason) \(AppIdentity.name) works without it.",
+                                  installed: false, brewFormula: nil, manualURL: nil, optional: true, unavailable: true)
+            case "mas":
+                return Dependency(id: tool.id, name: tool.name,
+                                  purpose: tool.installed ? tool.purpose : "\(tool.purpose). Choose the x86_64 installer.",
+                                  installed: tool.installed, brewFormula: nil, manualURL: MASSource.releasesURL,
+                                  binary: tool.binary)
+            default:
+                return tool.installed ? tool : nil
+            }
+        }
+    }
+
+    private static func tools() -> [Dependency] {
+        [
             Dependency(id: "brew", name: "Homebrew",
                        purpose: "Required — powers most update checks and installs",
                        installed: Shell.which("brew") != nil,

@@ -9,9 +9,16 @@ struct MASSource: UpdateSource {
     /// beforehand, so it isn't marked; the batch password covers it if it does.
     func needsAdmin(_ item: UpdateItem) -> Bool { false }
 
+    /// mas's own releases: an Intel installer too, for Macs without Homebrew.
+    static let releasesURL = "https://github.com/mas-cli/mas/releases/latest"
+    private static var missingHint: String {
+        HomebrewSource.isUnavailable() ? "Get its x86_64 installer from \(releasesURL)"
+            : "Run `brew install mas` to enable App Store checks."
+    }
+
     func detect() async throws -> [UpdateItem] {
         guard let mas = Shell.which("mas") else {
-            throw PrismPackError.toolMissing("mas-cli", hint: "Run `brew install mas` to enable App Store checks.")
+            throw PrismPackError.toolMissing("mas-cli", hint: Self.missingHint)
         }
         let result = try await Shell.run(mas, ["outdated"])
         guard result.status == 0 else {
@@ -130,7 +137,7 @@ struct MASSource: UpdateSource {
 
     func install(_ item: UpdateItem, progress: @escaping @Sendable (String) -> Void) async throws {
         guard let mas = Shell.which("mas") else {
-            throw PrismPackError.toolMissing("mas-cli", hint: "Run `brew install mas`.")
+            throw PrismPackError.toolMissing("mas-cli", hint: Self.missingHint)
         }
         let result = try await Shell.run(mas, ["upgrade", item.installToken], tag: Shell.installTag, lineHandler: progress)
         let sudoBlocked = result.combined.contains("sudo: a terminal is required")

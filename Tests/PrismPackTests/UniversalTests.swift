@@ -82,4 +82,28 @@ struct UniversalTests {
                 == ["same": "1.0", "older": "1.5", "intelonly": "5.0"])
         #expect(try DiscoverCatalog.testCasks(casks, variation: "arm64_golden_gate", on: .appleSilicon).count == 6)
     }
+
+    @Test func homebrewIsOnlyUnavailableOnIntelWithoutACopy() {
+        #expect(HomebrewSource.isUnavailable(on: .intel, brew: nil))
+        #expect(!HomebrewSource.isUnavailable(on: .intel, brew: "/usr/local/bin/brew"))
+        #expect(!HomebrewSource.isUnavailable(on: .appleSilicon, brew: nil))
+    }
+
+    @Test func setupWithoutHomebrew() {
+        func tool(_ id: String, installed: Bool = false, optional: Bool = false) -> DependencyManager.Dependency {
+            .init(id: id, name: id, purpose: "Checks", installed: installed, brewFormula: id == "brew" ? nil : id,
+                  manualURL: id == "brew" ? "https://brew.sh" : nil, optional: optional)
+        }
+        let tools = [tool("brew"), tool("mas"), tool("node", optional: true), tool("rust", installed: true, optional: true)]
+        let intel = DependencyManager.adjusted(tools, homebrewUnavailable: true)
+        #expect(intel.map(\.id) == ["brew", "mas", "rust"])
+        #expect(intel[0].unavailable && intel[0].inSetup && intel[0].optional && intel[0].manualURL == nil)
+        #expect(intel[1].brewFormula == nil && intel[1].manualURL == MASSource.releasesURL && !intel[1].optional)
+        #expect(DependencyManager.adjusted(tools, homebrewUnavailable: false).map(\.id) == tools.map(\.id))
+    }
+
+    @Test func masIsFoundWhereverItsInstallersPutIt() {
+        #expect(Shell.searchDirs(for: "mas").suffix(2) == ["/usr/local/opt/mas/bin", "/opt/local/bin"])
+        #expect(!Shell.searchDirs(for: "npm").contains("/opt/local/bin"))
+    }
 }

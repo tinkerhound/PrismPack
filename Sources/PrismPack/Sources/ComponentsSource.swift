@@ -40,7 +40,7 @@ struct ComponentsSource: UpdateSource {
 
     func install(_ item: UpdateItem, progress: @escaping @Sendable (String) -> Void) async throws {
         guard let brew = HomebrewSource.brewPath else {
-            throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+            throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
         }
         let args = ["install", "--cask", item.installToken, "--force"]
         let result = try await Shell.run(brew, args, tag: Shell.installTag, lineHandler: progress)

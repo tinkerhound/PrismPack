@@ -6,6 +6,14 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.8 (27 December 2026)
+### Fixed
+- On an Intel Mac without Homebrew, Setup says it isn't available instead of asking for it, and links to the
+  Intel installer for `mas`. Discover doesn't offer Homebrew installs there, and the Updates page has no
+  "Homebrew is not installed" banner.
+- `mas` is found when MacPorts installed it, and Settings notices a new tool when you come back to the app.
+- Moving many orphaned items to the Trash no longer makes a pop-up taller than the screen: the list scrolls.
+
 ## 1.0.0-beta.7 (27 December 2026)
 ### Added
 - Intel Macs and macOS 14: PrismPack is now one universal app. Not tested on either yet.

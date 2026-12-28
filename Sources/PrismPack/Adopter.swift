@@ -185,7 +185,7 @@ struct Adopter: UpdateSource {
     static func replace(cask: String, appPath: String, name: String,
                         progress: @escaping @Sendable (String) -> Void) async throws {
         guard validToken(cask), let brew = HomebrewSource.brewPath else {
-            throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+            throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
         }
         let job = Job(action: "replace", cask: cask, appPath: appPath)
         let adopter = Adopter()

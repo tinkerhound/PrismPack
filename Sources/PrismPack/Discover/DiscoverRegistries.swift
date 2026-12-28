@@ -218,7 +218,7 @@ struct DiscoverInstaller: UpdateSource {
         switch kind {
         case "cask", "formula":
             guard let brew = HomebrewSource.brewPath else {
-                throw PrismPackError.toolMissing("Homebrew", hint: "Install it from https://brew.sh")
+                throw PrismPackError.toolMissing("Homebrew", hint: HomebrewSource.missingHint)
             }
             try await HomebrewSource.watched(kind: kind, name: name, brew: brew, progress: progress) {
                 try await self.run(brew, kind == "cask" ? ["install", "--cask", name] : ["install", name], progress)

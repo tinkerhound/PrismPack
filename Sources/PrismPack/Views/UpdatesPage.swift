@@ -278,7 +278,9 @@ struct UpdatesPage: View {
 
     @ViewBuilder
     private var errorSummary: some View {
-        let errors = controller.state.sourceErrors
+        // An error saved before Homebrew was known to be unavailable here
+        // has nothing to fix; Setup explains it.
+        let errors = controller.state.sourceErrors.filter { $0.key != "homebrew" || !HomebrewSource.isUnavailable() }
         if !errors.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(errors.sorted(by: { $0.key < $1.key }), id: \.key) { sourceID, message in

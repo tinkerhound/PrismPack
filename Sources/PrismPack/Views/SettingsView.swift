@@ -38,6 +38,10 @@ struct SettingsView: View {
                         .help("Look for the tools \(AppIdentity.name) uses again")
                 }
             }
+            // Back from installing a tool somewhere else.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                deps.refresh()
+            }
             // Like the other pages: the controls stay put in glass and the
             // form scrolls under them.
             .pinnedHeader {
@@ -111,7 +115,9 @@ struct SettingsView: View {
                 Text(dep.purpose).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if deps.installingID == dep.id {
+            if dep.unavailable {
+                Text("Not available").font(.caption).foregroundStyle(.secondary)
+            } else if deps.installingID == dep.id {
                 ProgressView().controlSize(.small)
             } else if let formula = dep.brewFormula, !dep.installed {
                 Button("Install") { deps.install(dep) }.glassProminent(SourceStyle.forSource("homebrew").color).controlSize(.small)
@@ -172,11 +178,16 @@ struct SettingsView: View {
 
             if showsSection("Setup"), deps.anyMissing {
                 Section("Setup") {
-                    ForEach(deps.dependencies.filter { !$0.installed && !$0.optional && shows("Setup", "setup") }) { dep in
+                    ForEach(deps.dependencies.filter { !$0.installed && $0.inSetup && shows("Setup", "setup") }) { dep in
                         HStack {
                             VStack(alignment: .leading, spacing: 1) {
-                                Label(dep.name, systemImage: "exclamationmark.triangle")
-                                    .foregroundStyle(Color.orange.readable)
+                                if dep.unavailable {
+                                    Label("\(dep.name): Not available", systemImage: "minus.circle")
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Label(dep.name, systemImage: "exclamationmark.triangle")
+                                        .foregroundStyle(Color.orange.readable)
+                                }
                                 Text(dep.purpose).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

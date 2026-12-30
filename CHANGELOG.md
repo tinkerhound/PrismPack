@@ -6,7 +6,7 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
-## 1.0.0-beta.9 (not released yet)
+## 1.0.0-beta.9 (30 December 2026)
 ### Added
 - New cards on the Updates page, with a bigger icon and the version beside the button.
 - Settings › Beta options, only in betas: three card styles (Compact, Square, Picture) and two kinds of letter icon.

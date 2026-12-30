@@ -26,14 +26,15 @@ struct Main {
             async let leftovers = KextInventory.partition().leftover
             // Adoption only reads here: it never adopts headless.
             async let adoption = Adoption.scanIfEnabled()
-            let (items, errors) = await detection
+            let found = await detection
             let kexts = await leftovers
             let scan = await adoption
             let canNotify = await Notifier.canNotify()
             var fresh: [UpdateItem] = []
             var digest: [AdoptionCandidate] = []
             Store.mutate { s in
-                fresh = UpdateController.merge(items: items, errors: errors, leftovers: kexts, canNotify: canNotify, into: &s)
+                fresh = UpdateController.merge(items: found.items, errors: found.errors, keepRows: found.keepRows,
+                                               leftovers: kexts, canNotify: canNotify, into: &s)
                 s.lastBackgroundCheck = Date()
                 if let scan { digest = Adoption.merge(scan, into: &s) }
             }
@@ -44,7 +45,7 @@ struct Main {
             Notifier.notifyNewUpdates(fresh, waiting: after.items.filter { !after.isHidden($0) })
             Notifier.notifyAdoptionDigest(digest)
             await Cleanup.runIfDue()
-            let result = BackgroundRun.summary(found: fresh.count, errors: errors.count,
+            let result = BackgroundRun.summary(found: fresh.count, errors: found.errors.count,
                                                updated: auto.updated.count, failed: auto.failed.count)
             Store.mutate { $0.recordBackgroundRun(BackgroundRun(start: started, end: Date(), result: result)) }
             // Give the notification a moment to post before exiting.

@@ -67,7 +67,7 @@ struct MajorUpgradeReview: View {
         let isOpen = expanded.contains(item.id)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                RowIcon(name: item.name, appPath: item.appPath, sectionID: item.sectionID, size: 36)
+                UpdateIcon(item: item, size: 36)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).font(.callout.weight(.semibold))
                     HStack(spacing: 4) {

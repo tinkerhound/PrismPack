@@ -33,6 +33,9 @@ enum Shell {
     /// Set for automatic installs: any sudo they reach fails at once instead
     /// of showing the password dialog (nobody asked for this install).
     @TaskLocal static var noPasswordPrompt = false
+    /// Set around one source's check, so a check that runs too long can stop
+    /// the commands it started and start no more.
+    @TaskLocal static var checkTag: String?
 
     /// Run an executable directly (no shell interpretation of arguments).
     /// `environment` adds or overrides variables for this one process.
@@ -40,6 +43,8 @@ enum Shell {
     static func run(_ executable: String, _ args: [String], tag: String? = nil,
                     environment: [String: String] = [:],
                     lineHandler: (@Sendable (String) -> Void)? = nil) async throws -> Result {
+        if checkTag != nil { try Task.checkCancellation() }
+        let tag = tag ?? checkTag
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = args

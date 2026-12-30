@@ -53,6 +53,8 @@ struct UpdatesPage: View {
     }
 
     @AppStorage("updatesLayout") private var layout = CardLayout.list
+    @AppStorage(BetaOptions.cardStyleKey) private var cardStyle = CardStyle.standard
+    @State private var showingFailures = false
     @AppStorage(Welcome.pendingKey) private var showWelcome = false
 
     var body: some View {
@@ -127,7 +129,7 @@ struct UpdatesPage: View {
         if layout == .cards {
             // Cards inside each source's section; the App
             // Store hand-off is always the first card.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: BetaOptions.resolve(cardStyle).minimumWidth), spacing: 10)], spacing: 10) {
                 if !handoff.isEmpty { AppStoreHandoffRow(items: handoff, asCard: true) }
                 ForEach(rows) { item in UpdateRow(item: item, asCard: true) }
             }
@@ -282,16 +284,80 @@ struct UpdatesPage: View {
         // has nothing to fix; Setup explains it.
         let errors = controller.state.sourceErrors.filter { $0.key != "homebrew" || !HomebrewSource.isUnavailable() }
         if !errors.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(errors.sorted(by: { $0.key < $1.key }), id: \.key) { sourceID, message in
-                    Label("\(UpdateController.sourceName(sourceID)): \(message)", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(Color.orange.readable).lineLimit(2)
+            let failures = CheckFailures(errors: errors, order: Self.sourceOrder, name: UpdateController.sourceName)
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.orange.readable)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(failures.title).fontWeight(.semibold)
+                    Text(failures.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button("Details") { showingFailures = true }
+                    .buttonStyle(.link)
+                    .popover(isPresented: $showingFailures, arrowEdge: .top) {
+                        CheckFailuresView(failures: failures, lastGood: controller.state.lastGoodCheck).popupClose()
+                    }
+                Button(controller.isSpinning ? "Checking…" : "Try Again") { controller.checkNow() }
+                    .glass().controlSize(.small)
+                    .disabled(controller.isSpinning)
+            }
+            .font(.callout)
+            // The same strip as "12 updates available" on the other pages.
+            .strip(Color.orange.opacity(0.14))
+            .padding(.horizontal, 16).padding(.vertical, 10)
+        }
+    }
+}
+
+/// Which sources the last check couldn't read, in the page's order.
+struct CheckFailures {
+    let rows: [(id: String, name: String, message: String)]
+
+    init(errors: [String: String], order: [String], name: (String) -> String) {
+        rows = errors.map { ($0.key, name($0.key), $0.value) }
+            .sorted { (order.firstIndex(of: $0.0) ?? .max, $0.1) < (order.firstIndex(of: $1.0) ?? .max, $1.1) }
+    }
+
+    var title: String {
+        rows.count == 1 ? "\(rows[0].name) couldn't be checked" : "\(rows.count) sources couldn't be checked"
+    }
+
+    /// One source: its own message. More: who, and why when it's the same for all.
+    var summary: String {
+        if rows.count == 1 { return rows[0].message }
+        let names = rows.map(\.name)
+        let who = names.count == 2 ? names.joined(separator: " and ")
+            : names.count == 3 ? "\(names[0]), \(names[1]) and \(names[2])"
+            : "\(names[0]), \(names[1]) and \(names.count - 2) more"
+        return who + (rows.allSatisfy { $0.message == SourceTimeout.message } ? " took too long." : " had a problem.")
+    }
+}
+
+private struct CheckFailuresView: View {
+    let failures: CheckFailures
+    let lastGood: [String: Date]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Couldn't be checked").font(.headline)
+            ForEach(failures.rows, id: \.id) { row in
+                HStack(alignment: .top, spacing: 8) {
+                    GlassIconTile(style: SourceStyle.forSource(row.id), size: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.name)
+                        Text(row.message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        if let date = lastGood[row.id] {
+                            Text("Last checked \(date.formatted(.relative(presentation: .named)))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.orange.opacity(0.08))
+            Text("Updates found earlier stay listed. The next check tries again.")
+                .font(.caption).foregroundStyle(.secondary)
         }
+        .padding(16)
+        .frame(width: 360, alignment: .leading)
     }
 }
 

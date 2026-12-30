@@ -15,6 +15,8 @@ struct Store {
         var notified: Set<String> = []
         /// Per-source error messages from the last check.
         var sourceErrors: [String: String] = [:]
+        /// For a source whose last check failed: when it last worked.
+        var lastGoodCheck: [String: Date] = [:]
         /// Third-party kexts on disk that the kernel isn't loading — offered
         /// for removal rather than update.
         var leftoverKexts: [KextBundle] = []
@@ -67,6 +69,7 @@ struct Store {
             dismissed = field(.dismissed, [])
             notified = field(.notified, [])
             sourceErrors = field(.sourceErrors, [:])
+            lastGoodCheck = field(.lastGoodCheck, [:])
             leftoverKexts = field(.leftoverKexts, [])
             checkStartedAt = field(.checkStartedAt, nil as Date?)
             ignoredApps = field(.ignoredApps, [])

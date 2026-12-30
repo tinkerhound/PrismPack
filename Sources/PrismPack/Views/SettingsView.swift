@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var showDockIcon = Prefs.showDockIcon
     @State private var adoptionEnabled = Prefs.adoptionEnabled
     @State private var adoptionSelfUpdating = Prefs.adoptionIncludeSelfUpdating
+    @AppStorage(BetaOptions.cardStyleKey) private var cardStyle = CardStyle.standard
+    @AppStorage(BetaOptions.letterIconKey) private var letterIcon = LetterIcon.standard
     @State private var query = ""
     @State private var showingNotes = false
     @State private var selfBeta = Channels.effective(Channels.choice(for: Bundle.main.bundleIdentifier),
@@ -72,9 +74,13 @@ struct SettingsView: View {
         "notifications": "notifications alerts banners off allowed test notification system settings",
         "theme": "theme light dark system appearance",
         "dock": "show icon in dock",
+        "cardStyle": "card style cards compact square picture beta options",
+        "letterIcon": "letter icons automatic colour color glass beta options",
         "other": "other sources github releases apps link repository custom json file commands background add a source",
         "drivers": "drivers displaylink third-party cask oracle",
     ]
+
+    private static let betaSection = "Beta options"
 
     private static let sectionRows: [String: [String]] = [
         AppIdentity.name: ["about"],
@@ -84,6 +90,7 @@ struct SettingsView: View {
         "Background checking": ["login", "quit", "cleanup", "background"],
         "Notifications": ["notifications"],
         "Appearance": ["theme", "dock"],
+        betaSection: ["cardStyle", "letterIcon"],
         "Other sources": ["other"],
         "Drivers": ["drivers"],
     ]
@@ -104,6 +111,7 @@ struct SettingsView: View {
     private func sourceShows(_ name: String) -> Bool { terms.isEmpty || matches("Sources") || matches(name) }
 
     private func showsSection(_ section: String) -> Bool {
+        if section == Self.betaSection, !BetaOptions.isAvailable { return false }
         if section == "Sources" { return UpdateController.allSources.contains { sourceShows($0.displayName) } }
         return (Self.sectionRows[section] ?? []).contains { shows(section, $0) }
     }
@@ -401,6 +409,30 @@ struct SettingsView: View {
                         NSApp.activate(ignoringOtherApps: true)
                     }
                 }
+            }
+            }
+
+            // Only in betas: a release leaves this out and uses the defaults.
+            if showsSection(Self.betaSection) {
+            Section {
+                if shows(Self.betaSection, "cardStyle") {
+                LabeledContent("Card style") {
+                    GlassSegmented(selection: $cardStyle, options: CardStyle.allCases.map { ($0, $0.label) })
+                }
+                }
+                if shows(Self.betaSection, "letterIcon") {
+                LabeledContent {
+                    GlassSegmented(selection: $letterIcon, options: LetterIcon.allCases.map { ($0, $0.label) })
+                } label: {
+                    Text("Letter icons")
+                    Text("For items without an icon. Automatic uses glass on Picture cards and colour everywhere else.")
+                }
+                }
+            } header: {
+                Text(Self.betaSection)
+            } footer: {
+                Text("Looks to try on the Updates page. They may change or go away in the final version.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             }
 

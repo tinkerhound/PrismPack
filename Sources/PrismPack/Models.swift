@@ -221,6 +221,8 @@ enum AppIdentity {
 
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "PrismPack"
     static let repo = "tinkerhound/PrismPack"
+    /// The headless run the launch agent starts.
+    static let isBackgroundCheck = CommandLine.arguments.contains("--background-check")
 }
 
 /// Some of a source's items were found and part of the check failed: the
@@ -392,6 +394,12 @@ enum InstallState: Equatable {
         case .failed(let message): return message
         case .done: return "Done"
         }
+    }
+
+    /// 0...1 while a download says how far it is.
+    var fraction: Double? {
+        if case .downloading(let percent?, _) = self { return Double(percent) / 100 }
+        return nil
     }
 
     var errorMessage: String? {

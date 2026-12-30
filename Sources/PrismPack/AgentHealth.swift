@@ -108,12 +108,14 @@ extension LaunchAgentHealth {
 /// A detection that runs too long is reported as that source's error, so one
 /// hung command can't hold up the other sources or the next scheduled run.
 struct SourceTimeout: LocalizedError {
-    let seconds: Int
-    var errorDescription: String? { "Didn't finish within \(seconds) seconds." }
+    static let message = "Took too long to answer."
+    var errorDescription: String? { Self.message }
 }
 
 enum DetectionTimeout {
-    static let seconds = 120
+    /// macOS runs the background check at low priority, where the same
+    /// commands were measured taking about three times as long.
+    static func seconds(background: Bool) -> Int { background ? 300 : 120 }
 
     private final class Once: @unchecked Sendable {
         private let lock = NSLock()
@@ -121,16 +123,28 @@ enum DetectionTimeout {
         func take() -> Bool { lock.lock(); defer { lock.unlock() }; if taken { return false }; taken = true; return true }
     }
 
-    static func detect(_ source: any UpdateSource, seconds: Int = seconds) async -> Swift.Result<[UpdateItem], Error> {
-        await withCheckedContinuation { continuation in
+    /// Runs one source's check. At the limit it is cancelled and the commands
+    /// it started are stopped. Time the Mac spends asleep doesn't count
+    /// (`SuspendingClock`): a nap mid-check used to fail every source at once.
+    static func detect(_ source: any UpdateSource,
+                       limit: Duration = .seconds(seconds(background: AppIdentity.isBackgroundCheck)))
+        async -> Swift.Result<[UpdateItem], Error> {
+        let tag = "check-\(source.id)-\(UUID().uuidString)"
+        return await withCheckedContinuation { continuation in
             let once = Once()
-            Task {
-                let result = await Swift.Result { try await source.detect() }
-                if once.take() { continuation.resume(returning: result) }
+            let work = Shell.$checkTag.withValue(tag) {
+                Task {
+                    let result = await Swift.Result { try await source.detect() }
+                    if once.take() { continuation.resume(returning: result) }
+                }
             }
             Task {
-                try? await Task.sleep(for: .seconds(seconds))
-                if once.take() { continuation.resume(returning: .failure(SourceTimeout(seconds: seconds))) }
+                try? await Task.sleep(for: limit, clock: SuspendingClock())
+                if once.take() {
+                    work.cancel()
+                    ProcessRegistry.shared.terminate(tag: tag)
+                    continuation.resume(returning: .failure(SourceTimeout()))
+                }
             }
         }
     }

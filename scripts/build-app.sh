@@ -9,24 +9,33 @@ cd "$(dirname "$0")/.."
 CONFIG=release
 MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" Resources/Info.plist)
 
-# One app for both processors: build each half in its own folder, at the same
-# time, and join them further down.
+# Betas are universal (Apple silicon and Intel). Releases are Apple silicon
+# only, which about halves the app. PRISMPACK_ARCHS=arm64|universal overrides.
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+if [[ "$VERSION" == *-* ]]; then ARCHS=universal; else ARCHS=arm64; fi
+ARCHS="${PRISMPACK_ARCHS:-$ARCHS}"
+[[ "$ARCHS" == arm64 || "$ARCHS" == universal ]] || { echo "PRISMPACK_ARCHS must be arm64 or universal." >&2; exit 1; }
+
+# Each half is built in its own folder, at the same time, and joined further down.
 ARM=(-c "$CONFIG" --triple "arm64-apple-macosx$MIN_MACOS")
 INTEL=(-c "$CONFIG" --triple "x86_64-apple-macosx$MIN_MACOS" --scratch-path .build/intel)
 swift build "${ARM[@]}" &
 ARM_JOB=$!
-swift build "${INTEL[@]}" &
-INTEL_JOB=$!
+INTEL_JOB=""
+if [[ "$ARCHS" == universal ]]; then swift build "${INTEL[@]}" & INTEL_JOB=$!; fi
 FAILED=""
 wait "$ARM_JOB" || FAILED="Apple silicon"
-wait "$INTEL_JOB" || FAILED="${FAILED:+$FAILED and }Intel"
+[[ -z "$INTEL_JOB" ]] || wait "$INTEL_JOB" || FAILED="${FAILED:+$FAILED and }Intel"
 [[ -z "$FAILED" ]] || { echo "The $FAILED build failed." >&2; exit 1; }
 
 APP_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" Resources/Info.plist)
 EXE_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Resources/Info.plist)
 # SwiftPM names the binary after the target; the bundle keeps CFBundleExecutable.
 ARM_BIN="$(swift build "${ARM[@]}" --show-bin-path)/PrismPack"
-INTEL_BIN="$(swift build "${INTEL[@]}" --show-bin-path)/PrismPack"
+HALF_BINS=("arm64:$ARM_BIN")
+if [[ "$ARCHS" == universal ]]; then
+    HALF_BINS+=("x86_64:$(swift build "${INTEL[@]}" --show-bin-path)/PrismPack")
+fi
 APP="build/$APP_NAME.app"
 
 rm -rf "$APP"
@@ -46,14 +55,14 @@ cp .build/checkouts/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LICENSE.txt
 SDK_VERSION=$(xcrun --show-sdk-version)
 HALVES=$(mktemp -d)
 trap 'rm -rf "$HALVES"' EXIT
-for half in "arm64:$ARM_BIN" "x86_64:$INTEL_BIN"; do
+for half in "${HALF_BINS[@]}"; do
     out="$HALVES/${half%%:*}"
     cp "${half#*:}" "$out"
     # Drop debug symbols: they hold the build folder path, which must not ship.
     strip -S -x "$out"
     vtool -set-build-version macos "$MIN_MACOS" "$SDK_VERSION" -replace -output "$out" "$out"
 done
-lipo -create "$HALVES/arm64" "$HALVES/x86_64" -output "$APP/Contents/MacOS/$EXE_NAME"
+lipo -create "$HALVES"/* -output "$APP/Contents/MacOS/$EXE_NAME"
 /usr/libexec/PlistBuddy -c "Add :DTSDKName string macosx$SDK_VERSION" "$APP/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :DTPlatformVersion string $SDK_VERSION" "$APP/Contents/Info.plist" 2>/dev/null || true
 # Compile the Icon Composer source. On macOS 26+ the system renders the
@@ -72,7 +81,11 @@ xcrun actool "$PWD/Resources/AppIcon.icon" \
 # Embed Sparkle (the executable links it via @executable_path/../Frameworks).
 SPARKLE=$(find .build/artifacts/sparkle -name Sparkle.framework -path "*macos*" | head -1)
 [[ -z "$SPARKLE" ]] && SPARKLE=$(find .build/artifacts -name Sparkle.framework | head -1)
-cp -R "$SPARKLE" "$APP/Contents/Frameworks/"
+if [[ "$ARCHS" == universal ]]; then
+    cp -R "$SPARKLE" "$APP/Contents/Frameworks/"
+else
+    ditto --arch arm64 "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+fi
 
 # Sign (inside out) with the self-signed "PrismPack Signing" certificate in
 # the login keychain. Its designated requirement stays the same from build
@@ -90,13 +103,14 @@ else
     codesign --force --sign - "$APP"
 fi
 
-# Never hand over half an app.
+# Never hand over half an app, or more than was asked for.
+if [[ "$ARCHS" == universal ]]; then WANT="arm64 x86_64"; else WANT="arm64"; fi
 for binary in "$APP/Contents/MacOS/$EXE_NAME" "$APP/Contents/Frameworks/Sparkle.framework/Sparkle"; do
-    ARCHS=" $(lipo -archs "$binary") "
-    [[ "$ARCHS" == *" arm64 "* && "$ARCHS" == *" x86_64 "* ]] || { echo "$binary isn't universal:$ARCHS" >&2; exit 1; }
+    HAS=$(lipo -archs "$binary" | tr ' ' '\n' | sort | xargs)
+    [[ "$HAS" == "$WANT" ]] || { echo "$binary has $HAS, not $WANT" >&2; exit 1; }
 done
 
-echo "Built $APP (Apple silicon and Intel)"
+if [[ "$ARCHS" == universal ]]; then echo "Built $APP (Apple silicon and Intel)"; else echo "Built $APP (Apple silicon only)"; fi
 
 if [[ "${1:-}" == "--install" ]]; then
     rm -rf "/Applications/$APP_NAME.app"

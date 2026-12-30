@@ -2,6 +2,8 @@
 
 usage: appcast.py <appcast.xml> <version> <build> <signature> <notes.html> [channel]
 A beta gets a channel tag, so only copies that follow betas are offered it.
+A release is built for Apple silicon only (build-app.sh), so Intel Macs aren't
+offered it.
 """
 import email.utils
 import pathlib
@@ -18,6 +20,8 @@ lines = [
 ]
 if channel:
     lines.append(f"            <sparkle:channel>{channel}</sparkle:channel>")
+if "-" not in version:
+    lines.append("            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>")
 lines += [
     "            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>",
     f'            <enclosure url="{url}"',

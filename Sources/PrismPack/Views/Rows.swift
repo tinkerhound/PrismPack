@@ -9,7 +9,17 @@ final class IconCache {
     static let shared = IconCache()
     private var cache: [String: NSImage] = [:]
 
-    func clear() { cache = [:] }
+    private var backdrops: [String: NSImage] = [:]
+
+    func clear() { cache = [:]; backdrops = [:] }
+
+    /// The icon blurred, for behind a Picture card.
+    func backdrop(forApp path: String) -> NSImage? {
+        if let hit = backdrops[path] { return hit }
+        guard let image = icon(forApp: path).flatMap(IconBackdrop.make) else { return nil }
+        backdrops[path] = image
+        return image
+    }
 
     func icon(forApp path: String) -> NSImage? {
         if let hit = cache[path] { return hit }
@@ -198,7 +208,7 @@ struct UpdatesReminder: View {
 
 /// Icon, name and the line under it; clicking either opens `detail`.
 private struct RowTitle<Detail: View>: View {
-    let icon: RowIcon
+    let icon: UpdateIcon
     let name: String
     let subtitle: String
     var dimmed = false
@@ -232,6 +242,7 @@ struct UpdateRow: View {
     /// Updates' Cards view (Phase 10): the same pieces as a card.
     var asCard = false
     @State private var showingCard = false
+    @AppStorage(BetaOptions.cardStyleKey) private var cardStyle = CardStyle.standard
 
     private var style: SourceStyle { SourceStyle.forSource(item.sectionID) }
     private var installState: InstallState? { controller.installStates[item.id] }
@@ -249,7 +260,7 @@ struct UpdateRow: View {
     var body: some View {
         if asCard { card } else {
             HStack(spacing: 10) {
-                RowTitle(icon: RowIcon(name: item.name, appPath: item.appPath, sectionID: item.sectionID),
+                RowTitle(icon: UpdateIcon(item: item),
                          name: item.name, subtitle: subtitle) {
                     UpdateDetailView(item: item).environmentObject(controller)
                 }
@@ -261,40 +272,68 @@ struct UpdateRow: View {
         }
     }
 
-    /// Icon and name, warnings top right, installed → new version in the
-    /// source's colour, and the button. No source tag: the section says it.
+    /// The chosen card style. No source tag: the section says it.
     /// Clicking anywhere but the buttons opens the details.
     private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                RowIcon(name: item.name, appPath: item.appPath, sectionID: item.sectionID)
-                Text(item.name).font(.body.weight(.semibold)).lineLimit(2)
+        let caveats = subtitle.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
+        let resolved = BetaOptions.resolve(cardStyle)
+        return UpdateCard(item: item, cardStyle: resolved,
+                          note: item.releaseNotes.flatMap(UpdateDetailView.preview) ?? (caveats.isEmpty ? nil : caveats),
+                          footer: { cardFooter(resolved) }, badges: { badges })
+            .contentShape(Rectangle())
+            .onTapGesture { showingCard = true }
+            .popover(isPresented: $showingCard, arrowEdge: .bottom) {
+                UpdateDetailView(item: item).environmentObject(controller)
+            }
+            .help(item.caveat ?? "")
+    }
+
+    /// The version beside the button; while installing, a bar across the
+    /// card (there's no room for the row's text) with the step as its tooltip.
+    private func cardFooter(_ resolved: CardStyle) -> some View {
+        HStack(spacing: resolved == .compact ? 8 : 5) {
+            if let running {
+                cardProgress(running).frame(maxWidth: .infinity, alignment: .leading)
+                if running != .cancelling {
+                    Button { controller.cancelInstall(item) } label: { Image(systemName: "xmark") }
+                        .glass().controlSize(.small)
+                        .help("Cancel").accessibilityLabel("Cancel")
+                }
+            } else if error != nil {
                 Spacer(minLength: 0)
-                badges
+                trailingContent.fixedSize()
+            } else {
+                VersionChange(item: item, cardStyle: resolved)
+                trailingContent.fixedSize()
             }
-            Text("\(item.installedVersion) → \(item.latestVersion)")
-                .font(.callout.weight(.medium)).foregroundStyle(style.color.readable).lineLimit(1)
-            // The first lines of the release notes when the update has them;
-            // otherwise pinned and caveat notes.
-            let caveats = subtitle.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
-            Text(item.releaseNotes.flatMap(UpdateDetailView.preview) ?? (caveats.isEmpty ? " " : caveats))
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(2, reservesSpace: true)
-            HStack {
-                Spacer()
-                trailing
+        }
+        .transition(.blurReplace)
+        .id(trailingKey)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: trailingKey)
+    }
+
+    @ViewBuilder
+    private func cardProgress(_ running: InstallState) -> some View {
+        switch running {
+        case .queued, .cancelling:
+            Text(running == .queued ? "Queued" : "Cancelling…").font(.caption).foregroundStyle(.secondary)
+        case .needsAdmin:
+            StatusPill(text: "Needs admin", color: .orange)
+        default:
+            let progress = controller.installProgress[item.id]
+            let move = controller.moveProgress[item.id]
+            VStack(alignment: .leading, spacing: 2) {
+                if let fraction = move?.fraction ?? progress?.fraction ?? running.fraction {
+                    ProgressView(value: fraction).controlSize(.small)
+                } else {
+                    ProgressView().progressViewStyle(.linear).controlSize(.small)
+                }
+                Text(move == nil ? (progress?.phase.title ?? "Installing") + "…" : "Moving…")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(minHeight: 22)
+            .help(running.label)
+            .onTapGesture { if move != nil { MoveProgressWindow.shared.show(jobID: item.id) } else { showingCard = true } }
         }
-        .padding(12)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture { showingCard = true }
-        .popover(isPresented: $showingCard, arrowEdge: .bottom) {
-            UpdateDetailView(item: item).environmentObject(controller)
-        }
-        .help(item.caveat ?? "")
     }
 
     @ViewBuilder
@@ -388,6 +427,7 @@ struct AppStoreHandoffRow: View {
     /// Updates' Cards view: a solid soft-blue card, first in its section,
     /// so it reads as "open the App Store".
     var asCard = false
+    @AppStorage(BetaOptions.cardStyleKey) private var cardStyle = CardStyle.standard
 
     private var title: String {
         items.count == 1 ? "1 app updates in the App Store" : "\(items.count) apps update in the App Store"
@@ -400,24 +440,44 @@ struct AppStoreHandoffRow: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                RowIcon(name: "App Store", appPath: "/System/Applications/App Store.app", sectionID: "mas")
-                Text(title).font(.body.weight(.semibold)).lineLimit(2)
-                Spacer(minLength: 0)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Group {
+            if BetaOptions.resolve(cardStyle) == .compact {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        storeIcon(40)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title).font(.body.weight(.semibold)).lineLimit(1)
+                            Text(names).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    HStack { Spacer(); openButton }.frame(minHeight: 22)
+                }
+                .padding(10)
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+                    VStack(spacing: 6) {
+                        storeIcon(60).frame(maxHeight: .infinity)
+                        Text(title).font(.callout.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                        openButton
+                    }
+                    .padding(10)
+                }
             }
-            Text(items.map(\.name).joined(separator: ", ")).font(.callout).lineLimit(1)
-            Text("The App Store has to do these itself.").font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Open in App Store", action: open).glassProminent(.blue).controlSize(.small)
-            }
-            .frame(minHeight: 22)
         }
-        .padding(12)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.blue.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.blue.opacity(0.35)))
+        .background(Color.blue.opacity(0.16), in: shape)
+        .overlay(shape.strokeBorder(Color.blue.opacity(0.35)))
+        .help("\(names): the App Store has to do these itself.")
+    }
+
+    private var names: String { items.map(\.name).joined(separator: ", ") }
+    private func storeIcon(_ size: CGFloat) -> some View {
+        RowIcon(name: "App Store", appPath: "/System/Applications/App Store.app", sectionID: "mas", size: size)
+    }
+    private var openButton: some View {
+        Button("Open in App Store", action: open).glassProminent(.blue).controlSize(.small)
     }
 
     private var row: some View {
@@ -487,7 +547,7 @@ struct HiddenRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            RowTitle(icon: RowIcon(name: item.name, appPath: item.appPath, sectionID: item.sectionID),
+            RowTitle(icon: UpdateIcon(item: item),
                      name: item.name, subtitle: controller.ignoreReason(item), dimmed: true) {
                 UpdateDetailView(item: item).environmentObject(controller)
             }

@@ -57,7 +57,7 @@ struct UpdateDetailView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            RowIcon(name: item.name, appPath: item.appPath, sectionID: item.sectionID, size: 40)
+            UpdateIcon(item: item, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).font(.title3).bold()
                 Label(sourceName, systemImage: style.symbol)

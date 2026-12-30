@@ -6,6 +6,19 @@ PrismPack is the successor to UpdateScout. Its first four betas were built in No
 then rebuilt for this repo with a new app ID and version numbers. The dates below are the
 original ones.
 
+## 1.0.0-beta.9 (not released yet)
+### Added
+- New cards on the Updates page, with a bigger icon and the version beside the button.
+- Settings › Beta options, only in betas: three card styles (Compact, Square, Picture) and two kinds of letter icon.
+- Every item without an icon gets the same kind: its first letter in its source's colour, with the source's symbol.
+### Changed
+- Sources that couldn't be checked share one strip, with Details and Try Again.
+- Releases will be for Apple silicon only. Betas stay universal (Apple silicon and Intel).
+### Fixed
+- Checks no longer time out because the Mac was asleep. Background checks get more time, and a slow source is tried again.
+- A source that can't be checked keeps its earlier updates and hidden choices.
+- A check that runs too long is stopped.
+
 ## 1.0.0-beta.8 (27 December 2026)
 ### Fixed
 - On an Intel Mac without Homebrew, Setup says it isn't available instead of asking for it, and links to the

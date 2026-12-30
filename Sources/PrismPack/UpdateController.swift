@@ -213,8 +213,8 @@ final class UpdateController: ObservableObject {
             async let leftovers = KextInventory.partition().leftover
             async let adoption = Adoption.scanIfEnabled()
             async let caskRecords = Duplicates.caskRecords()
-            let (items, errors) = await detection
-            apply(items: items, errors: errors, leftovers: await leftovers, canNotify: await Notifier.canNotify())
+            let found = await detection
+            apply(found, leftovers: await leftovers, canNotify: await Notifier.canNotify())
             if let scan = await adoption {
                 var digest: [AdoptionCandidate] = []
                 state = Store.mutate { digest = Adoption.merge(scan, into: &$0) }
@@ -231,10 +231,18 @@ final class UpdateController: ObservableObject {
         }
     }
 
+    /// What one check found. `keepRows`: sources that failed, whose earlier
+    /// rows still stand.
+    struct Detection {
+        var items: [UpdateItem]
+        var errors: [String: String]
+        var keepRows: Set<String>
+    }
+
     /// Shared by the UI and the headless `--background-check` mode.
     /// `nonisolated` matters: headless mode blocks the main thread on a
     /// semaphore, so this must never require the main actor.
-    nonisolated static func runDetection(sources: [any UpdateSource]) async -> ([UpdateItem], [String: String]) {
+    nonisolated static func runDetection(sources: [any UpdateSource]) async -> Detection {
         // Installed casks, for "an app Homebrew manages is listed from
         // Homebrew only" below. Only asked when the Homebrew source is on.
         let wantsCasks = sources.contains { $0.id == "homebrew" }
@@ -245,12 +253,31 @@ final class UpdateController: ObservableObject {
             }
             var items: [UpdateItem] = []
             var errors: [String: String] = [:]
-            for await (sourceID, result) in group {
+            var keepRows: Set<String> = []
+            var results: [(String, Swift.Result<[UpdateItem], Error>)] = []
+            for await result in group { results.append(result) }
+            // Sources that ran out of time get one more try, now that the
+            // others are done and no longer compete with them.
+            let late = Set(results.compactMap { entry -> String? in
+                if case .failure(let error) = entry.1, error is SourceTimeout { return entry.0 }
+                return nil
+            })
+            if !late.isEmpty {
+                results.removeAll { late.contains($0.0) }
+                for source in sources where late.contains(source.id) {
+                    group.addTask { (source.id, await DetectionTimeout.detect(source)) }
+                }
+                for await result in group { results.append(result) }
+            }
+            for (sourceID, result) in results {
                 switch result {
                 case .success(let found): items += found
                 case .failure(let error):
                     if let partial = error as? PartialDetection { items += partial.items }
                     errors[sourceID] = error.localizedDescription
+                    // A removed tool can't install its old rows any more.
+                    if case PrismPackError.toolMissing = error { continue }
+                    keepRows.insert(sourceID)
                 }
             }
             // The same app can be found by several detectors (e.g. a Sparkle app
@@ -280,14 +307,15 @@ final class UpdateController: ObservableObject {
             items.sort { ($0.sourceID, $0.name.lowercased()) < ($1.sourceID, $1.name.lowercased()) }
             // Fill in changelogs for items whose source has none (Homebrew).
             items = await GitHubNotes.enrich(items)
-            return (items, errors)
+            return Detection(items: items, errors: errors, keepRows: keepRows)
         }
     }
 
-    private func apply(items: [UpdateItem], errors: [String: String], leftovers: [KextBundle], canNotify: Bool) {
+    private func apply(_ found: Detection, leftovers: [KextBundle], canNotify: Bool) {
         var fresh: [UpdateItem] = []
         state = Store.mutate { s in
-            fresh = Self.merge(items: items, errors: errors, leftovers: leftovers, canNotify: canNotify, into: &s)
+            fresh = Self.merge(items: found.items, errors: found.errors, keepRows: found.keepRows,
+                               leftovers: leftovers, canNotify: canNotify, into: &s)
         }
         Notifier.notifyNewUpdates(fresh, waiting: state.items.filter { !state.isHidden($0) })
         maybeAutoUpdate()
@@ -308,18 +336,33 @@ final class UpdateController: ObservableObject {
     /// headless background check; returns the items not notified about yet.
     /// Items are marked notified only when `canNotify` (notifications are
     /// allowed), so turning them on later still announces what's waiting.
-    nonisolated static func merge(items: [UpdateItem], errors: [String: String],
+    /// A source in `keepRows` keeps its earlier rows and hidden marks until it
+    /// answers again: they used to vanish, and come back unhidden.
+    nonisolated static func merge(items: [UpdateItem], errors: [String: String], keepRows: Set<String> = [],
                                   leftovers: [KextBundle], canNotify: Bool = true,
                                   into s: inout Store.State) -> [UpdateItem] {
         let previous = Set(s.items.map(\.id))
+        let unanswered = s.items.filter { keepRows.contains($0.sourceID) }
+        let apps = Set(items.map(\.appKey)), paths = Set(items.compactMap(\.appPath))
+        let names = Set(items.map { $0.name.lowercased() })
+        // Unless this check found the same app, there or in another source.
+        let kept = unanswered.filter { old in
+            !apps.contains(old.appKey) && !names.contains(old.name.lowercased())
+                && !(old.appPath.map(paths.contains) ?? false)
+        }
+        let items = (items + kept).sorted { ($0.sourceID, $0.name.lowercased()) < ($1.sourceID, $1.name.lowercased()) }
         s.items = items
+        let lastGood = errors.keys.compactMap { id in
+            (s.sourceErrors[id] == nil ? s.lastCheck : s.lastGoodCheck[id]).map { (id, $0) }
+        }
+        s.lastGoodCheck = Dictionary(uniqueKeysWithValues: lastGood)
         s.sourceErrors = errors
         s.leftoverKexts = leftovers
         s.lastCheck = Date()
         s.checkStartedAt = nil
         // Prune dismissals/notifications for items that no longer exist,
         // so a future re-appearance notifies again.
-        let ids = Set(items.map(\.id)).union(leftovers.map(\.id))
+        let ids = Set((items + unanswered).map(\.id)).union(leftovers.map(\.id))
         s.dismissed.formIntersection(ids)
         s.notified.formIntersection(ids)
 
@@ -329,10 +372,10 @@ final class UpdateController: ObservableObject {
         // what this check added.
         let logged = canNotify ? fresh : fresh.filter { !previous.contains($0.id) }
         if !logged.isEmpty {
-            let names = Set(logged.map { sourceName($0.sourceID) }).sorted().joined(separator: ", ")
+            let sources = Set(logged.map { sourceName($0.sourceID) }).sorted().joined(separator: ", ")
             s.log(ActivityEntry(kind: .checked,
                                 title: logged.count == 1 ? "Check found 1 new update" : "Check found \(logged.count) new updates",
-                                detail: names))
+                                detail: sources))
         }
         // Homebrew's same-version false alarms, noted once per app and version.
         for skipped in BrewQuirks.drain() where !s.activity.contains(where: { $0.itemID == BrewQuirks.key(skipped) }) {
@@ -1276,7 +1319,7 @@ final class UpdateController: ObservableObject {
     /// stale, so an agent that crashed mid-check can't leave it spinning.
     private var backgroundCheckRunning: Bool {
         guard let started = state.checkStartedAt else { return false }
-        return Date().timeIntervalSince(started) < 10 * 60
+        return Date().timeIntervalSince(started) < 15 * 60
     }
 
     var isSpinning: Bool { isChecking || backgroundCheckRunning }
